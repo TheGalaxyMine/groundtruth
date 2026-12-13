@@ -1,0 +1,256 @@
+# GroundTruth contracts
+
+The seven components share the files and public functions below. Paths start at the repository root. The [blueprint](architecture.md) sets the flow, the [project spec](spec.md) sets the failure labels, and the [dataset guide](../data/README.md) defines the business calculations. Use the clean data for answer keys, including when an agent is tested on damaged data.
+
+## Public Python interfaces
+
+Import from `groundtruth.<component>`. Each named record below is a dictionary with the documented fields. `Path` is `pathlib.Path`. `Mapping` and `Sequence` are from `collections.abc`. Functions return only after their files are complete. Raise an error on an invalid input or failed write. Never publish a partial file as a successful run.
+
+| Package | Signature | Effect |
+|---|---|---|
+| `data` | `load_dataset(name: str) -> Path` | Replace the active dataset, run the checks and return the database path. Preserve evidence of failed checks. |
+| `data` | `run_checks() -> CheckReport` | Recheck the active tables, write the check report and return that report. |
+| `metrics` | `list_metrics() -> list[MetricSummary]` | Return catalog entries in file order. |
+| `metrics` | `get_metric(id: str) -> Metric` | Return the complete definition, including SQL. |
+| `metrics` | `compute(id: str, filters: Mapping[str, str]) -> float \| None` | Evaluate one slice of the active dataset. |
+| `mcp_server` | `list_metrics() -> list[MetricSummary]` | Expose the same catalog through MCP. |
+| `mcp_server` | `get_metric(id: str) -> Metric` | Fetch one shared definition. |
+| `mcp_server` | `describe_table(table: str) -> TableDescription` | Describe one loaded business table. |
+| `mcp_server` | `run_query(sql: str) -> QueryResult` | Execute one bounded read-only query. |
+| `testbank` | `build_testbank() -> Path` | Build and return the path to `questions/generated/questions.jsonl`. |
+| `runner` | `run(models: Sequence[str], questions: Path) -> str` | Take model IDs and a bank path, write the run files and return `run_id`. |
+| `grader` | `grade(run_id: str) -> Path` | Grade the run against its saved bank and return the path to `graded.jsonl`. |
+| `reporting` | `export(run_id: str) -> Path` | Store graded answers, refresh exports and the scoreboard, and return `results/exports/`. |
+| `reporting` | `alert_if_drop(run_id: str) -> bool` | Compare with the previous completed run. Return true if a drop alert was sent. |
+
+## Datasets and checks
+
+[config/datasets.yaml](../config/datasets.yaml) is a mapping with the following fields.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `default` | string | A key in `datasets`. Use `raw` for the clean build. |
+| `database`, `check_report` | string paths | Active DuckDB file and JSON check report. |
+| `datasets` | mapping from name to entry | `raw` and `planted_bugs` select separate CSV directories. |
+| `datasets.<name>.path`, `version` | strings | Directory and reproducible version of that input. |
+| `datasets.<name>.manifest` | optional string path | Expected failures for test assertions only. Checks must discover violations from data. |
+
+Load each CSV as a table with its filename stem. Retain IDs as strings, calendar fields as dates, counts as integers and money as numeric dollars. Preserve nulls, duplicate rows and invalid keys for inspection. Replace the dataset on reload. The table keys below describe valid data, so imposing them before checking would hide damaged rows.
+
+| Table | Key | Clean rows |
+|---|---|---:|
+| `warehouses` | `warehouse_id` | 2 |
+| `suppliers` | `supplier_id` | 6 |
+| `products` | `product_id` | 30 |
+| `customers` | `customer_id` | 160 |
+| `inventory_policy` | `warehouse_id, product_id` | 60 |
+| `inventory_daily` | `date, warehouse_id, product_id` | 21,900 |
+| `orders` | `order_id` | 7,138 |
+| `order_lines` | `order_line_id` | 13,551 |
+| `purchase_orders` | `po_id` | 526 |
+
+`CheckReport` at `data/checks.json` has `dataset: str`, `version: str`, `checked_at: str` (UTC timestamp), `passed: bool` and `checks: list[Check]`. Each `Check` has `check: str`, `table: str` (stem), `ids: list[str]` (distinct offending keys), `count: int` equal to the length of `ids`, and `message: str`. Include passing checks with empty lists. Join composite keys in the order above with `|`, for example `2025-04-09|W01|P026`. Use the manifest's `bug` names for its seven checks. Other checks may report the same row for a different reason.
+
+`passed` is true exactly when every check passes. A failed quality check produces a readable report. Nightly processing stops and alerts with the failing check names before any model calls. For a manual experiment, build the bank on checked `raw` data first, then explicitly load `planted_bugs` and run against the saved clean bank. Only that dataset permits a manual run with a failed report. Restore `raw` afterward.
+
+## Metric definitions
+
+[config/metrics.yaml](../config/metrics.yaml) is a sequence of `Metric` records. A `MetricSummary` contains only `id`, `name` and `description`, all strings. Each `id` is unique, stable and in snake case. The full record adds a `unit` (`fraction`, `days`, `usd` or `turns`), `grain` (list of source keys at the calculation grain), `filters` (list of allowed public keys) and `sql` (one DuckDB query). This is one complete entry.
+
+```yaml
+- id: stockout_rate
+  name: Stockout rate
+  description: Share of product-warehouse-days with zero units on hand at the end of the day.
+  unit: fraction
+  grain: [date, warehouse_id, product_id]
+  filters: [product, warehouse, supplier, category, month]
+  sql: |
+    SELECT AVG(CASE WHEN i.on_hand_units = 0 THEN 1 ELSE 0 END) AS stockout_rate
+    FROM inventory_daily AS i
+    JOIN products AS p USING (product_id)
+    WHERE TRUE /* filters:date */
+```
+
+Each query runs unchanged for `{}` and returns one row with one column named after the metric. Compute over all matching observations before dividing. Return `None` for SQL `NULL`, including an empty input or zero denominator. Preserve full precision. A fraction of `0.0254` displays as `2.54%`. Grain describes what is counted or aggregated. For turnover the numerator spans the selected order lines and the denominator averages **daily totals** over the same slice.
+
+Both MCP catalog tools expose descriptions to the answering model. Describe the calculation and relevant alternatives without including benchmark answers. Keep known values in the dataset guide and test expectations.
+
+| Filter | Value | Column or rule |
+|---|---|---|
+| `product` | `P009` | `product_id` |
+| `warehouse` | `W01` | `warehouse_id` |
+| `supplier` | `S03` | `supplier_id` from purchase orders for POs and from products otherwise |
+| `category` | `Electrical` | `category` from products |
+| `month` | `2025-03` | Calendar month on the date column named in the SQL marker |
+
+Use exact IDs and category strings. Combine supplied filters with AND and leave omitted dimensions unrestricted. Reject unknown metric IDs, unlisted keys and malformed months. A valid slice with no observations is distinct from an unknown metric.
+
+In trusted metric SQL, replace each `/* filters:column */` with zero or more `AND` predicates **before** aggregation. Use the unqualified column names `product_id`, `warehouse_id`, `supplier_id` and `category`, plus the date column in the marker. The `USING` joins keep these names unambiguous. Bind values as DuckDB parameters. For March 2025, bind `2025-03-01` and `2025-04-01` to `AND date >= ? AND date < ?`. Repeat the bindings at every marker in SQL order. Never substitute user strings into SQL.
+
+- `date` selects inventory snapshots. Days of supply uses `inventory_daily.units_shipped` over the same calendar days, including zero-shipment days.
+- `order_date` selects customer orders, including December orders delivered in January. Turnover applies this month to cost of goods sold and the same month to inventory `date`.
+- `received_date` selects received purchase orders. Open POs are excluded even when month is omitted.
+
+## Models and costs
+
+[config/models.yaml](../config/models.yaml) contains `models` (a sequence) and `judge_models` (ordered list of model IDs). Each model has the following fields.
+
+| Field | Type | Meaning |
+|---|---|---|
+| `id` | unique string | Local ID used by `run`, answers and reports. |
+| `provider` | string | `anthropic`, `openai`, `google` or `ollama`. |
+| `model` | string | Provider model ID or local tag. Record the resolved version when available. |
+| `api_key_env` | string or null | Name of an environment variable for a hosted model. Local Ollama uses null. |
+| `base_url` | optional string | Local Ollama endpoint. |
+| `input_usd_per_million`, `output_usd_per_million` | nonnegative numbers | Standard text token rates used for comparable estimates. Zero denotes no API charge for local inference. |
+
+Resolve credentials only for selected providers. Never persist their values. Estimate answer cost as `(tokens_in × input_rate + tokens_out × output_rate) / 1,000,000` over all model turns. The estimate excludes cache discounts, judge usage and local hardware costs. Select the first configured judge distinct from the responding model and record its ID. A missing required key or unavailable judge is a run error.
+
+## MCP tools
+
+Serve exactly these four tools using the official Python SDK. Inputs are JSON objects. All four are read-only. Return structured results and report rejected requests as MCP tool errors, never as successful empty results.
+
+| Tool | Input | Success output |
+|---|---|---|
+| `list_metrics` | `{}` | Array of `MetricSummary` objects. |
+| `get_metric` | `{"id":"stockout_rate"}` | One complete `Metric`, including grain, filters and executable SQL. |
+| `describe_table` | `{"table":"inventory_daily"}` | `TableDescription` with `table: str` and `columns`, an ordered list of `{name: str, type: str, description: str}`. Restrict names to the loaded dataset. |
+| `run_query` | `{"sql":"SELECT product_id FROM products ORDER BY product_id"}` | `QueryResult` with `columns: list[str]`, `rows` as arrays in column order, and `truncated: bool`. |
+
+Use a read-only database connection restricted to the loaded business tables. Permit one `SELECT`, including a read-only `WITH … SELECT`. Reject writes, multiple statements, access to files or networks, extension loading and configuration changes. Return at most **1,000 rows** and set `truncated` when more rows exist. Cancel execution at **10 seconds** and report a timeout. Dates are ISO strings, nulls are JSON nulls and numbers are finite.
+
+For a runner session, start `python -m groundtruth.mcp_server` over stdio for one question and model. The runner sets `GROUNDTRUTH_RUN_ID`, `GROUNDTRUTH_QUESTION_ID` and `GROUNDTRUTH_MODEL_ID` in the server process environment. These identifiers are session metadata, outside the four tool inputs. Standalone clients omit all three.
+
+Log one JSON line per call, including errors and timeouts, with `run_id`, `question_id`, `model_id`, `agent`, `tool`, `input`, `started_at` (UTC), `elapsed_ms` (nonnegative number), `status` (`ok`, `error` or `timeout`) and `error` (message or null). Use `results/runs/<date>/tool_calls.jsonl` in a run. Standalone clients use `results/mcp_calls.jsonl` with null run identifiers. Exclude secrets from all logs.
+
+## Questions and answer keys
+
+Use UTF-8 and one complete JSON object per line for every JSONL file. The examples here are expanded for readability. `questions/generated/questions.jsonl` contains one record per unique `question_id`. The following example uses the March 2025 records for Dallas and the Power Strip 6-Outlet.
+
+```json
+{
+  "question_id": "q-0001",
+  "text": "What was the stockout rate for P009 at W01 in March 2025?",
+  "metric_id": "stockout_rate",
+  "filters": {
+    "product": "P009",
+    "warehouse": "W01",
+    "month": "2025-03"
+  },
+  "type": "single_metric",
+  "difficulty": "easy",
+  "answer": {
+    "value": 0.0967741935483871,
+    "tolerance": 0.0001
+  },
+  "answerable": true
+}
+```
+
+| Fields | Required meaning |
+|---|---|
+| `question_id`, `text` | Stable nonempty string ID and the question shown to the agent. Change the ID if the question's meaning changes. |
+| `metric_id`, `filters` | Primary metric ID or null when none applies, plus a mapping of filter names to string values. Use `{}` when unrestricted. |
+| `type`, `difficulty` | One of `single_metric`, `multi_step`, `vague`, `unanswerable` and one of `easy`, `medium`, `hard`, respectively. |
+| `answerable`, `answer` | Boolean and a SQL-derived scalar or table key. For `unanswerable` use false and null. The expected response is a decline. |
+
+A scalar key is `{value: number, tolerance: number}`. A table key is `{columns: list[str], rows: list[list[cell]], tolerance: number}` with distinct ordered column names and fixed-width rows. A cell is a JSON number, string, boolean or null. Order table keys deterministically in SQL. Tolerance is absolute, nonnegative and in the metric's unit. No hand-entered answers. Skip undefined numeric slices during generation.
+
+`questions/handwritten.yaml` is a sequence of the same question fields except `answer`. For answerable cases supply `tolerance` and either a metric with filters or `sql` for a multi-step calculation or ordered table. For declines omit both SQL and tolerance. Build all keys on checked `raw` data and exclude authoring SQL from the published bank. Only the question text and common instructions go to the model. Keep keys, tags and expected answerability private.
+
+## Runs and answers
+
+`results/runs/<date>/` is one run directory. Use the UTC date `YYYY-MM-DD` as `run_id` and directory name. Append `-02`, `-03` and so on for further runs that day. Never overwrite a prior run. Save the exact `questions.jsonl` and `checks.json` used for this run. Keep `run.json` with `run_id`, `started_at` (UTC), `dataset`, `dataset_version`, `prompt_version`, `metrics_version` (content hash of the catalog) and `models` (selected model records with their resolved versions when available).
+
+`answers.jsonl` contains exactly one answer for each `(run_id, question_id, model_id)`. Reference IDs must resolve within the run. Usage numbers below illustrate the format.
+
+```json
+{
+  "run_id": "2026-12-13",
+  "question_id": "q-0001",
+  "model_id": "claude",
+  "final_answer": "9.68%",
+  "explanation": "P009 ended 3 of 31 March days at W01 with zero stock.",
+  "queries_run": [
+    "SELECT AVG(CASE WHEN on_hand_units = 0 THEN 1 ELSE 0 END) FROM inventory_daily WHERE product_id = 'P009' AND warehouse_id = 'W01' AND date >= DATE '2025-03-01' AND date < DATE '2025-04-01'"
+  ],
+  "tool_calls": 3,
+  "tokens_in": 2100,
+  "tokens_out": 180,
+  "seconds": 4.2,
+  "cost_usd": 0.006
+}
+```
+
+- The three IDs, `final_answer` and `explanation` are strings. Preserve the model's final text, including a decline. For tables request a JSON object with `columns` and `rows` in the final answer string.
+- `queries_run` is the ordered list of SQL strings attempted through `run_query`. `tool_calls` counts all calls, including failures, from the corresponding trace.
+- `tool_calls`, `tokens_in` and `tokens_out` are nonnegative integers. `seconds` is elapsed wall time and `cost_usd` is the unrounded estimate, both nonnegative numbers.
+- A missing provider response is an incomplete run. Preserve its trace and surface the error. Do not score it as a decline or invent a failure label.
+
+## Graded results
+
+`results/runs/<date>/graded.jsonl` contains the original answer fields plus the fields below, one row per answer with the same key. Look up the expected answer by `question_id` in the run's saved bank.
+
+```json
+{
+  "run_id": "2026-12-13",
+  "question_id": "q-0001",
+  "model_id": "claude",
+  "final_answer": "9.68%",
+  "explanation": "P009 ended 3 of 31 March days at W01 with zero stock.",
+  "queries_run": [
+    "SELECT AVG(CASE WHEN on_hand_units = 0 THEN 1 ELSE 0 END) FROM inventory_daily WHERE product_id = 'P009' AND warehouse_id = 'W01' AND date >= DATE '2025-03-01' AND date < DATE '2025-04-01'"
+  ],
+  "tool_calls": 3,
+  "tokens_in": 2100,
+  "tokens_out": 180,
+  "seconds": 4.2,
+  "cost_usd": 0.006,
+  "is_correct": true,
+  "value_found": 0.0968,
+  "judge_id": "gpt",
+  "judge_score": 4,
+  "failure_label": null,
+  "grader_notes": ""
+}
+```
+
+| Added field | Type and rule |
+|---|---|
+| `is_correct` | Boolean. Require a matching value, table or appropriate decline and a supported explanation. |
+| `value_found` | Normalized number, table object with `columns` and `rows`, or null for a decline or unparseable value. |
+| `judge_id`, `judge_score` | Judge model ID and integer explanation score from 0 through 4 under the [fixed rubric](specs/06-grader.md#fixed-explanation-rubric). A supported explanation scores at least 3. |
+| `failure_label` | Null exactly when correct. Every miss has exactly one of the eight case-sensitive strings below. |
+| `grader_notes` | String with the evidence for a miss, empty when no note is needed. |
+
+Normalize explicit percentages to fractions and parse currency in dollars. Accept a numeric answer when `abs(found - expected) <= tolerance`. Compare table shape, column order and row order before checking each cell. Apply tolerance only to numeric cells and compare all others exactly. Never treat a missing number as evidence of a decline.
+
+| Permitted label | Evidence | Fix belongs in |
+|---|---|---|
+| Misread question | Answered a different question or period | Agent instructions |
+| Wrong metric | Chose a different calculation from the shared metric | Agent instructions |
+| Bad query logic | Used an incorrect join, filter or grouping | Agent instructions or schema hints |
+| Made-up field | Referenced a nonexistent column or table | Schema descriptions |
+| Unsupported claim | Made an assertion the evidence does not support | Agent instructions |
+| Should have declined | Gave an answer to an unanswerable question | Agent instructions |
+| Unclear definition | The wording genuinely allows competing definitions | Metric definitions |
+| Bad data | The correct calculation on damaged rows explains the miss | Data pipeline |
+
+## Reporting and nightly runs
+
+Store the graded rows in `results/groundtruth.duckdb` as `fact_answers` keyed by the three IDs. Keep history across dataset reloads. Re-exporting a run must not duplicate answers. Write UTF-8 CSVs with headers to `results/exports/`. Use ISO dates, decimal fractions for rates and empty fields for nulls. Encode nested fields as JSON.
+
+| Export | Grain and essential fields |
+|---|---|
+| `fact_answers.csv` | One graded result per run, question and model, plus the question's `metric_id`. |
+| `fact_kpi.csv` | One clean value per `metric_id`, `product_id` and calendar `month` using the shared definitions. |
+| `dim_metric.csv` | One per metric ID with name, description, grain, filters, unit and SQL. |
+| `dim_question.csv` | One per question ID with text, type, difficulty, filters, metric ID, answerability and key. |
+| `dim_model.csv` | One per configured model ID with provider, model version and token rates. |
+| `dim_run.csv` | One per run ID with chronological `run_number`, UTC date, dataset, model, metric and prompt versions. |
+| `dim_failure_label.csv` | One per label above with the corresponding fix owner. |
+| `checks.csv` | One per run, check and table with count, offending IDs and message. |
+
+Write `results/scoreboard.csv` with `run_id, model_id, accuracy, cost_per_correct_usd, median_seconds, most_common_failure_label`. Use all completed answers per model, sum cost over all its answers and divide by its correct count. Leave an undefined ratio null. Compare each model's accuracy with its previous completed run. Alert only for a drop strictly greater than the configured absolute margin. Include model, drop and most common new failure label. No previous run means no drop alert.
+
+Nightly order is load and check, run the same bank through MCP, grade, export, then compare. Stop on a failed check and alert with the check names. Power BI reads the resulting files on refresh.

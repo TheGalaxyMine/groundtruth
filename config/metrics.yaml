@@ -1,0 +1,151 @@
+# Each query is executable as written. The metrics package binds optional
+# predicates at every filter marker. See docs/contracts.md for the mapping.
+- id: stockout_rate
+  name: Stockout rate
+  description: Share of product-warehouse-days with zero units on hand at the end of the day.
+  unit: fraction
+  grain: [date, warehouse_id, product_id]
+  filters: [product, warehouse, supplier, category, month]
+  sql: |
+    SELECT AVG(CASE WHEN i.on_hand_units = 0 THEN 1 ELSE 0 END) AS stockout_rate
+    FROM inventory_daily AS i
+    JOIN products AS p USING (product_id)
+    WHERE TRUE /* filters:date */
+
+- id: order_fill_rate
+  name: Order fill rate
+  description: Units shipped divided by units ordered across all matching customer order lines, including lines with zero shipped.
+  unit: fraction
+  grain: [order_line_id]
+  filters: [product, warehouse, supplier, category, month]
+  sql: |
+    SELECT SUM(l.units_shipped) / NULLIF(SUM(l.units_ordered), 0) AS order_fill_rate
+    FROM order_lines AS l
+    JOIN orders AS o USING (order_id)
+    LEFT JOIN products AS p USING (product_id)
+    WHERE TRUE /* filters:order_date */
+
+- id: supplier_lead_time
+  name: Supplier lead time
+  description: Average days from purchase order date to receipt across received purchase orders.
+  unit: days
+  grain: [po_id]
+  filters: [product, warehouse, supplier, category, month]
+  sql: |
+    SELECT AVG(DATEDIFF('day', po.order_date, po.received_date)) AS supplier_lead_time
+    FROM purchase_orders AS po
+    LEFT JOIN products AS p USING (product_id, supplier_id)
+    WHERE po.received_date IS NOT NULL /* filters:received_date */
+
+- id: on_time_delivery
+  name: On-time delivery
+  description: >-
+    Share of shipped order lines delivered on or before the promised date.
+    The order-level alternative counts an order with shipments as on time
+    only when every shipped line arrived by the promised date.
+  unit: fraction
+  grain: [order_line_id]
+  filters: [product, warehouse, supplier, category, month]
+  sql: |
+    SELECT AVG(CASE WHEN l.delivery_date <= o.promised_delivery_date
+                    THEN 1 ELSE 0 END) AS on_time_delivery
+    FROM order_lines AS l
+    JOIN orders AS o USING (order_id)
+    LEFT JOIN products AS p USING (product_id)
+    WHERE l.delivery_date IS NOT NULL /* filters:order_date */
+
+- id: cost_per_unit
+  name: Cost per unit
+  description: Total landed cost of received purchase orders, including freight once per PO, divided by units received.
+  unit: usd
+  grain: [po_id]
+  filters: [product, warehouse, supplier, category, month]
+  sql: |
+    SELECT (SUM(po.unit_cost * po.units_received) + SUM(po.freight_cost))
+           / NULLIF(SUM(po.units_received), 0) AS cost_per_unit
+    FROM purchase_orders AS po
+    LEFT JOIN products AS p USING (product_id, supplier_id)
+    WHERE po.received_date IS NOT NULL /* filters:received_date */
+
+- id: inventory_turnover
+  name: Inventory turnover
+  description: Cost of goods shipped on orders in the period divided by average daily inventory value for the same period, both at standard product cost.
+  unit: turns
+  grain: [date]
+  filters: [product, warehouse, supplier, category, month]
+  sql: |
+    WITH cogs AS (
+      SELECT SUM(l.units_shipped * p.unit_cost) AS cost
+      FROM order_lines AS l
+      JOIN orders AS o USING (order_id)
+      JOIN products AS p USING (product_id)
+      WHERE TRUE /* filters:order_date */
+    ), daily_inventory AS (
+      SELECT i.date, SUM(i.on_hand_units * p.unit_cost) AS inventory_value
+      FROM inventory_daily AS i
+      JOIN products AS p USING (product_id)
+      WHERE TRUE /* filters:date */
+      GROUP BY i.date
+    )
+    SELECT cost / NULLIF((SELECT AVG(inventory_value) FROM daily_inventory), 0)
+           AS inventory_turnover
+    FROM cogs
+
+- id: gross_margin
+  name: Gross margin
+  description: One minus standard cost of goods sold divided by revenue. Revenue uses units shipped and each order line's selling price.
+  unit: fraction
+  grain: [order_line_id]
+  filters: [product, warehouse, supplier, category, month]
+  sql: |
+    SELECT 1 - SUM(l.units_shipped * p.unit_cost)
+               / NULLIF(SUM(l.units_shipped * l.unit_price), 0) AS gross_margin
+    FROM order_lines AS l
+    JOIN orders AS o USING (order_id)
+    JOIN products AS p USING (product_id)
+    WHERE TRUE /* filters:order_date */
+
+- id: supplier_on_time_rate
+  name: Supplier on-time rate
+  description: Share of received purchase orders that arrived on or before their expected date.
+  unit: fraction
+  grain: [po_id]
+  filters: [product, warehouse, supplier, category, month]
+  sql: |
+    SELECT AVG(CASE WHEN po.received_date <= po.expected_date
+                    THEN 1 ELSE 0 END) AS supplier_on_time_rate
+    FROM purchase_orders AS po
+    LEFT JOIN products AS p USING (product_id, supplier_id)
+    WHERE po.received_date IS NOT NULL /* filters:received_date */
+
+- id: average_order_value
+  name: Average order value
+  description: Revenue from matching lines divided by the number of distinct customer orders with at least one unit shipped on those lines.
+  unit: usd
+  grain: [order_id]
+  filters: [product, warehouse, supplier, category, month]
+  sql: |
+    SELECT SUM(l.units_shipped * l.unit_price)
+           / NULLIF(COUNT(DISTINCT l.order_id) FILTER (WHERE l.units_shipped > 0), 0)
+           AS average_order_value
+    FROM order_lines AS l
+    JOIN orders AS o USING (order_id)
+    LEFT JOIN products AS p USING (product_id)
+    WHERE TRUE /* filters:order_date */
+
+- id: days_of_supply
+  name: Days of supply
+  description: Average total end-of-day units on hand divided by average units shipped per day, including days with no shipments.
+  unit: days
+  grain: [date]
+  filters: [product, warehouse, supplier, category, month]
+  sql: |
+    WITH daily_units AS (
+      SELECT i.date, SUM(i.on_hand_units) AS daily_stock, SUM(i.units_shipped) AS daily_shipped
+      FROM inventory_daily AS i
+      JOIN products AS p USING (product_id)
+      WHERE TRUE /* filters:date */
+      GROUP BY i.date
+    )
+    SELECT AVG(daily_stock) / NULLIF(AVG(daily_shipped), 0) AS days_of_supply
+    FROM daily_units

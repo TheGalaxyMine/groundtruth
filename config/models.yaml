@@ -1,0 +1,38 @@
+# Standard text rates in USD per million tokens, checked 2026-12-13.
+# Record the rates used with each run. Credentials come from the environment.
+models:
+  # https://platform.claude.com/docs/en/models/overview
+  - id: claude
+    provider: anthropic
+    model: claude-sonnet-5-5
+    api_key_env: ANTHROPIC_API_KEY
+    input_usd_per_million: 2.00
+    output_usd_per_million: 10.00
+
+  # https://developers.openai.com/api/docs/models/gpt-5.4-mini
+  - id: gpt
+    provider: openai
+    model: gpt-5.4-mini-2026-03-17
+    api_key_env: OPENAI_API_KEY
+    input_usd_per_million: 0.75
+    output_usd_per_million: 4.50
+
+  # https://aistudio.google.com/docs/pricing#gemini-3.5-flash-lite
+  - id: gemini
+    provider: google
+    model: gemini-3.5-flash-lite
+    api_key_env: GEMINI_API_KEY
+    input_usd_per_million: 0.30
+    output_usd_per_million: 2.50
+
+  # https://ollama.com/library/qwen3:8b
+  - id: ollama
+    provider: ollama
+    model: qwen3:8b
+    base_url: http://localhost:11434
+    api_key_env: null
+    input_usd_per_million: 0
+    output_usd_per_million: 0
+
+# Use the first judge distinct from the model being evaluated.
+judge_models: [claude, gpt]

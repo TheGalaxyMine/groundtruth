@@ -1,0 +1,12 @@
+default: raw
+database: data/groundtruth.duckdb
+check_report: data/checks.json
+
+datasets:
+  raw:
+    path: data/raw/
+    version: mesquite-2025-v1
+  planted_bugs:
+    path: data/planted_bugs/
+    version: mesquite-2025-v1-planted
+    manifest: data/planted_bugs/manifest.json
