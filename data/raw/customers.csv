@@ -1,0 +1,161 @@
+customer_id,customer_name,segment,home_warehouse_id
+C0001,Bayshore Property Group Co.,Facilities,W01
+C0002,Riverbend Contracting Co.,Retail,W01
+C0003,Redbird Supply Inc.,Facilities,W01
+C0004,Cedar Logistics Co.,Facilities,W01
+C0005,Summit Supply Inc.,Contractor,W01
+C0006,Lakeside Contracting Inc.,Contractor,W01
+C0007,Brazos Facilities LLC,Retail,W01
+C0008,Prairie Contracting Co.,Contractor,W01
+C0009,Lone Oak Facilities Co.,Contractor,W01
+C0010,Bayshore Property Group Partners,Contractor,W01
+C0011,Ironwood Retail LLC,Retail,W01
+C0012,Bayshore Property Group LLC,Contractor,W01
+C0013,Cedar Services LLC,E-commerce,W01
+C0014,Cedar Property Group LLC,Contractor,W01
+C0015,Lone Oak Services LLC,Contractor,W01
+C0016,Summit Logistics LLC,Contractor,W01
+C0017,Trinity Market LLC,Retail,W01
+C0018,Lone Oak Services Co.,Facilities,W01
+C0019,Trinity Logistics Inc.,Retail,W01
+C0020,Harbor Logistics Inc.,Facilities,W01
+C0021,Trinity Retail Co.,Contractor,W01
+C0022,Harbor Supply Inc.,Facilities,W01
+C0023,Summit Builders Inc.,Contractor,W01
+C0024,Redbird Contracting Partners,Contractor,W01
+C0025,Riverbend Market Partners,Contractor,W01
+C0026,Brazos Supply LLC,Facilities,W01
+C0027,Pioneer Supply LLC,Facilities,W01
+C0028,Redbird Retail Inc.,Retail,W01
+C0029,Riverbend Retail Inc.,Retail,W01
+C0030,Pioneer Retail Partners,Contractor,W01
+C0031,Cedar Logistics Inc.,Facilities,W01
+C0032,Bayshore Contracting LLC,Facilities,W01
+C0033,Cedar Market Co.,E-commerce,W01
+C0034,Ironwood Hardware Inc.,Retail,W01
+C0035,Riverbend Facilities LLC,Contractor,W01
+C0036,Ironwood Market Inc.,Facilities,W01
+C0037,Pioneer Builders LLC,Retail,W01
+C0038,Trinity Market Inc.,Contractor,W01
+C0039,Redbird Builders Partners,E-commerce,W01
+C0040,Trinity Contracting Partners,E-commerce,W01
+C0041,Ironwood Market LLC,Facilities,W01
+C0042,Prairie Market Co.,Facilities,W01
+C0043,Trinity Supply Inc.,Retail,W01
+C0044,Brazos Facilities Partners,Facilities,W01
+C0045,Lone Oak Property Group Co.,Facilities,W01
+C0046,Pioneer Contracting LLC,Retail,W01
+C0047,Brazos Hardware LLC,E-commerce,W01
+C0048,Pioneer Facilities LLC,Contractor,W01
+C0049,Canyon Contracting Partners,Contractor,W01
+C0050,Summit Retail Partners,Retail,W01
+C0051,Canyon Supply Partners,Facilities,W01
+C0052,Harbor Services Co.,Contractor,W01
+C0053,Summit Builders Partners,Retail,W01
+C0054,Trinity Facilities Inc.,Contractor,W01
+C0055,Brazos Property Group Inc.,Retail,W01
+C0056,Summit Services Inc.,E-commerce,W01
+C0057,Pioneer Supply Inc.,Contractor,W01
+C0058,Riverbend Hardware LLC,Facilities,W01
+C0059,Summit Supply LLC,Contractor,W01
+C0060,Ironwood Builders Inc.,E-commerce,W01
+C0061,Riverbend Contracting Partners,E-commerce,W01
+C0062,Bayshore Facilities Co.,Retail,W01
+C0063,Riverbend Services Partners,Facilities,W01
+C0064,Prairie Hardware Co.,Contractor,W01
+C0065,Lone Oak Builders Inc.,Contractor,W01
+C0066,Ironwood Facilities Co.,Retail,W01
+C0067,Bayshore Supply LLC,Retail,W01
+C0068,Lakeside Retail Co.,Retail,W01
+C0069,Canyon Property Group LLC,Retail,W01
+C0070,Pioneer Contracting Partners,E-commerce,W01
+C0071,Brazos Logistics Inc.,Retail,W01
+C0072,Harbor Retail Inc.,Retail,W01
+C0073,Summit Logistics Co.,Retail,W01
+C0074,Prairie Logistics Co.,Retail,W01
+C0075,Riverbend Hardware Inc.,Contractor,W01
+C0076,Summit Supply Partners,Contractor,W01
+C0077,Bayshore Contracting Co.,E-commerce,W01
+C0078,Lakeside Facilities Partners,Retail,W01
+C0079,Brazos Market LLC,Retail,W01
+C0080,Prairie Retail Partners,Facilities,W01
+C0081,Harbor Facilities Partners,Retail,W01
+C0082,Pioneer Market Co.,E-commerce,W01
+C0083,Lakeside Builders Inc.,Contractor,W01
+C0084,Bayshore Supply Co.,E-commerce,W01
+C0085,Trinity Services LLC,Retail,W01
+C0086,Lakeside Logistics LLC,Retail,W01
+C0087,Pioneer Retail LLC,Contractor,W01
+C0088,Trinity Logistics Partners,Contractor,W01
+C0089,Lakeside Retail Inc.,E-commerce,W01
+C0090,Summit Facilities Co.,Contractor,W01
+C0091,Trinity Contracting Inc.,Facilities,W01
+C0092,Canyon Facilities Partners,Facilities,W01
+C0093,Brazos Market Inc.,Facilities,W02
+C0094,Riverbend Supply Co.,Retail,W02
+C0095,Summit Contracting LLC,Retail,W02
+C0096,Cedar Market LLC,E-commerce,W02
+C0097,Harbor Services Inc.,Contractor,W02
+C0098,Ironwood Services LLC,Facilities,W02
+C0099,Brazos Contracting Co.,Contractor,W02
+C0100,Harbor Builders LLC,Facilities,W02
+C0101,Summit Contracting Partners,Retail,W02
+C0102,Riverbend Supply LLC,E-commerce,W02
+C0103,Summit Market Co.,Retail,W02
+C0104,Brazos Hardware Co.,Retail,W02
+C0105,Summit Facilities LLC,Retail,W02
+C0106,Canyon Facilities Inc.,E-commerce,W02
+C0107,Trinity Services Co.,Retail,W02
+C0108,Canyon Property Group Co.,Retail,W02
+C0109,Ironwood Contracting LLC,Contractor,W02
+C0110,Ironwood Logistics Partners,Facilities,W02
+C0111,Harbor Services LLC,Facilities,W02
+C0112,Harbor Property Group LLC,Facilities,W02
+C0113,Summit Retail Co.,Retail,W02
+C0114,Redbird Facilities Co.,Retail,W02
+C0115,Brazos Retail Inc.,Contractor,W02
+C0116,Harbor Logistics Partners,Facilities,W02
+C0117,Harbor Property Group Co.,E-commerce,W02
+C0118,Redbird Builders Inc.,Retail,W02
+C0119,Cedar Services Co.,Contractor,W02
+C0120,Canyon Market Co.,E-commerce,W02
+C0121,Cedar Supply LLC,Contractor,W02
+C0122,Riverbend Builders Inc.,E-commerce,W02
+C0123,Lone Oak Retail Co.,Retail,W02
+C0124,Cedar Retail Inc.,Contractor,W02
+C0125,Prairie Builders Inc.,Contractor,W02
+C0126,Brazos Logistics LLC,Facilities,W02
+C0127,Prairie Hardware Partners,Contractor,W02
+C0128,Riverbend Supply Inc.,Contractor,W02
+C0129,Lone Oak Facilities Partners,Facilities,W02
+C0130,Trinity Property Group Partners,Retail,W02
+C0131,Harbor Hardware Co.,Retail,W02
+C0132,Riverbend Market LLC,Retail,W02
+C0133,Lakeside Supply Inc.,Contractor,W02
+C0134,Lakeside Hardware Co.,Facilities,W02
+C0135,Brazos Builders Partners,Facilities,W02
+C0136,Prairie Logistics Partners,Retail,W02
+C0137,Canyon Services Inc.,Facilities,W02
+C0138,Canyon Hardware Partners,Facilities,W02
+C0139,Lakeside Logistics Inc.,Contractor,W02
+C0140,Ironwood Supply Partners,E-commerce,W02
+C0141,Redbird Market Inc.,Retail,W02
+C0142,Brazos Property Group Partners,E-commerce,W02
+C0143,Bayshore Hardware Inc.,Contractor,W02
+C0144,Riverbend Retail Co.,Retail,W02
+C0145,Redbird Builders Co.,E-commerce,W02
+C0146,Prairie Builders Co.,Facilities,W02
+C0147,Redbird Retail Co.,Retail,W02
+C0148,Pioneer Supply Co.,Facilities,W02
+C0149,Cedar Supply Co.,Retail,W02
+C0150,Lakeside Contracting LLC,Retail,W02
+C0151,Bayshore Retail Inc.,Contractor,W02
+C0152,Riverbend Builders LLC,E-commerce,W02
+C0153,Lakeside Hardware Partners,Contractor,W02
+C0154,Riverbend Facilities Inc.,Retail,W02
+C0155,Pioneer Logistics Partners,Facilities,W02
+C0156,Canyon Logistics LLC,Contractor,W02
+C0157,Pioneer Services Inc.,Contractor,W02
+C0158,Lone Oak Property Group Partners,E-commerce,W02
+C0159,Cedar Logistics Partners,Contractor,W02
+C0160,Harbor Facilities Co.,Contractor,W02

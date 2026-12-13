@@ -1,0 +1,18 @@
+# Built database (rebuilt from data/raw/ by the data layer)
+data/groundtruth.duckdb
+data/*.duckdb.wal
+
+# Secrets: API keys live in .env, never in git
+.env
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+
+# OS and editors
+.DS_Store
+.idea/
+.vscode/

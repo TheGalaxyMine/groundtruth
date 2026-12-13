@@ -1,0 +1,31 @@
+product_id,product_name,category,supplier_id,unit_cost,unit_price
+P001,Corrugated Box 12x12x12,Packaging,S01,24.87,38.8
+P002,Stretch Wrap Roll 18in,Packaging,S01,21.02,38.06
+P003,Packing Tape 3in 6pk,Packaging,S01,24.44,34.03
+P004,Bubble Mailer 10x13 25pk,Packaging,S01,9.3,17.26
+P005,Pallet Label Roll,Packaging,S01,17.54,26.44
+P006,Void Fill Air Pillows,Packaging,S01,10.96,16.18
+P007,LED Shop Light 4ft,Electrical,S03,9.18,13.17
+P008,Extension Cord 25ft,Electrical,S03,39.04,61.81
+P009,Power Strip 6-Outlet,Electrical,S03,5.34,8.65
+P010,Wire Connectors Assorted,Electrical,S04,13.67,20.05
+P011,GFCI Outlet 15A,Electrical,S04,10.67,17.8
+P012,Cable Ties 200pk,Electrical,S04,24.86,45.7
+P013,Cordless Drill 20V,Tools,S05,17.01,27.61
+P014,Socket Set 40pc,Tools,S05,31.79,51.41
+P015,Utility Knife,Tools,S05,85.78,159.51
+P016,Tape Measure 25ft,Tools,S05,70.33,125.2
+P017,Claw Hammer 16oz,Tools,S05,30.79,50.33
+P018,Screwdriver Set 6pc,Tools,S05,73.98,131.04
+P019,Storage Bin 40qt,Home Goods,S06,27.52,50.04
+P020,Shelf Liner Roll,Home Goods,S06,38.93,60.5
+P021,Trash Bags 50ct,Home Goods,S06,22.74,34.47
+P022,Mop and Bucket Set,Home Goods,S06,37.23,60.37
+P023,Microfiber Cloths 24pk,Home Goods,S06,27.08,43.73
+P024,Folding Step Stool,Home Goods,S06,14.41,27.25
+P025,Nitrile Gloves 100ct,Safety,S02,20.18,38.01
+P026,Safety Glasses,Safety,S02,9.44,17.42
+P027,Hi-Vis Vest,Safety,S02,12.65,19.37
+P028,Ear Plugs 50pr,Safety,S04,25.53,45.04
+P029,First Aid Kit 100pc,Safety,S04,33.97,63.71
+P030,Hard Hat,Safety,S04,32.73,55.66

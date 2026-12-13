@@ -1,0 +1,7 @@
+supplier_id,supplier_name,location,promised_lead_time_days
+S01,Bluebonnet Packaging Co.,"Texas, USA",7
+S02,Prairie Safety Supply,"Illinois, USA",10
+S03,Coastline Electronics,"California, USA",14
+S04,Bayou Components,"Louisiana, USA",9
+S05,Northfield Tools,"Ontario, Canada",12
+S06,Sierra Madre Home Goods,"Nuevo Leon, Mexico",15
