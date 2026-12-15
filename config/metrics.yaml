@@ -34,7 +34,7 @@
   sql: |
     SELECT AVG(DATEDIFF('day', po.order_date, po.received_date)) AS supplier_lead_time
     FROM purchase_orders AS po
-    LEFT JOIN products AS p USING (product_id, supplier_id)
+    LEFT JOIN (SELECT product_id, category FROM products) AS p USING (product_id)
     WHERE po.received_date IS NOT NULL /* filters:received_date */
 
 - id: on_time_delivery
@@ -64,7 +64,7 @@
     SELECT (SUM(po.unit_cost * po.units_received) + SUM(po.freight_cost))
            / NULLIF(SUM(po.units_received), 0) AS cost_per_unit
     FROM purchase_orders AS po
-    LEFT JOIN products AS p USING (product_id, supplier_id)
+    LEFT JOIN (SELECT product_id, category FROM products) AS p USING (product_id)
     WHERE po.received_date IS NOT NULL /* filters:received_date */
 
 - id: inventory_turnover
@@ -115,7 +115,7 @@
     SELECT AVG(CASE WHEN po.received_date <= po.expected_date
                     THEN 1 ELSE 0 END) AS supplier_on_time_rate
     FROM purchase_orders AS po
-    LEFT JOIN products AS p USING (product_id, supplier_id)
+    LEFT JOIN (SELECT product_id, category FROM products) AS p USING (product_id)
     WHERE po.received_date IS NOT NULL /* filters:received_date */
 
 - id: average_order_value
