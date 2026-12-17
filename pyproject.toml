@@ -8,10 +8,10 @@ version = "0.1.0"
 description = "Evaluate AI agents against SQL answers on shared business data."
 requires-python = ">=3.11"
 dependencies = [
-    "duckdb",
+    "duckdb>=2.0,<3",
     "pandas",
     "pyyaml",
-    "mcp",
+    "mcp>=2.3,<3",
     "anthropic",
     "openai",
     "google-genai",

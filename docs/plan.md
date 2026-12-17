@@ -11,7 +11,7 @@ The [thread plan](spec.md#thread-plan) assigns seven workers to four waves. Each
 - [x] Obtain the owner's approval to commit the 16 Wave 0 files together on `main`.
 - [x] Confirm the owner approves the [contracts](contracts.md) and all seven worker specs before starting any worker.
 - [ ] Set the lead to Supervised with Plan mode. Set Data, MCP and reviewers to Supervised and other workers to Auto-accept edits.
-- [ ] Arrange for `.github/workflows/tests.yml` before the first worker PR. The thread plan assigns workflows to Reporting in Wave 4, so early CI ownership needs an explicit decision.
+- [x] The lead prepared [the test workflow](../.github/workflows/tests.yml) for the first worker PRs. Reporting retains ongoing ownership.
 
 ## Review checklist for each gate
 
@@ -25,16 +25,19 @@ Apply this checklist to **each branch** in the wave. Failed checks or unresolved
 
 ## Wave 1 — Foundations
 
-- [ ] [01 Data layer](specs/01-data-layer.md) · `feat/data-layer` · Load both datasets independently, check every load and match every planted bug by ID.
-- [ ] [02 Metric definitions](specs/02-metrics.md) · `feat/metrics` · Validate the catalog and compute all ten metrics with or without filters.
-- [ ] Gate 1 · Rebuild clean data, verify all ten SQL baselines and prove coverage of the 137 planted cases. Complete the review checklist for both branches.
-- [ ] Confirm who supplies `questions/handwritten.yaml` for Wave 2. It is a read-only input to the test bank and falls outside the worker's package and tests.
+- [x] [01 Data layer](specs/01-data-layer.md) · [PR #1](https://github.com/TheGalaxyMine/groundtruth/pull/1) merged after 32 tests passed on both Python versions.
+- [x] [02 Metric definitions](specs/02-metrics.md) · [PR #2](https://github.com/TheGalaxyMine/groundtruth/pull/2) merged after 117 tests passed on both Python versions.
+- [x] Gate 1 · On 2026-12-15, merged `main` at `0e46b9e` passed 149 tests. The clean build passed all 57 checks, all ten metrics matched their baselines, all 137 planted cases matched by ID and reloading clean data restored the results.
 
 ## Wave 2 — Serve and test
 
-- [ ] [03 MCP server](specs/03-mcp-server.md) · `feat/mcp-server` · Serve the four logged, read-only tools with query limits.
-- [ ] [04 Test bank](specs/04-test-bank.md) · `feat/testbank` · Generate about 200 questions and add 30 hand-written hard cases. Verify every answerable key in SQL and mark expected declines.
+- [x] The lead drafted and verified 30 hard cases in `questions/handwritten.yaml` on `feat/testbank` for owner review. The test-bank worker reads this file.
+- [x] Cross-check the draft bank against the raw CSVs. All 200 generated keys, 18 hand-written scalar keys and 22 rows in six ordered tables matched. Cases `hw-025` through `hw-030` require declines because the data lacks carrier names, hourly stock history, payment dates, January 2026 purchase receipts, refunds and abandoned orders.
+- [ ] [03 MCP server](specs/03-mcp-server.md) · [PR #4](https://github.com/TheGalaxyMine/groundtruth/pull/4) · 276 tests passed on both Python versions. The lead's stdio client passed 79 contract checks. The worker fixed all three Gate 2 review findings: a CTE leak of system views, a timeout overrun and unlogged cancellations. A security re-review of those fixes and the owner's merge are pending.
+- [ ] [04 Test bank](specs/04-test-bank.md) · [PR #3](https://github.com/TheGalaxyMine/groundtruth/pull/3) · 218 tests passed on both Python versions and in CI. The 230-record bank (sha256 `5e92be20…`) matched independent pandas and CSV recomputation of all 224 answerable keys. The reviewer approved after four wording and publication fixes. Awaiting the owner's merge.
 - [ ] Gate 2 · Demonstrate Claude Desktop answering a question using only the tools. Verify the bank's answer keys, types, difficulty tags and declines. Complete the review checklist for both branches.
+  - On 2026-12-17, a headless Claude client limited to the four tools answered the P009, W01, March 2025 stockout question as 3 of 31 days (9.68%) with SQL evidence, and every call was logged. The owner's Claude Desktop check is still outstanding.
+  - Bank check: 200 generated and 30 hand-written questions. Types are 206 single-metric, 14 multi-step, 4 vague and 6 unanswerable. Difficulty is 140 easy, 60 medium and 30 hard. Expected declines are `hw-025` through `hw-030`.
 
 ## Wave 3 — Run and grade
 
