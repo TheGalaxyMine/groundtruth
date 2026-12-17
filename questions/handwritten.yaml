@@ -1,0 +1,514 @@
+# The shared catalog supplies the calculation for each of these ten questions.
+# Rate tolerances are fractions. Money is in US dollars.
+- question_id: hw-001
+  text: >-
+    For our 2025 customer scorecard, how often did we deliver on time?
+    Give the company rate as a percentage and explain what counts as one delivery.
+  metric_id: on_time_delivery
+  filters: {}
+  type: vague
+  difficulty: hard
+  answerable: true
+  tolerance: 0.0001
+
+- question_id: hw-002
+  text: >-
+    How well did Houston fill Home Goods orders in December 2025?
+    Give the fill rate as a percentage and explain how you treated requests we couldn't ship at all.
+  metric_id: order_fill_rate
+  filters: {warehouse: W02, category: Home Goods, month: "2025-12"}
+  type: vague
+  difficulty: hard
+  answerable: true
+  tolerance: 0.0001
+
+- question_id: hw-003
+  text: >-
+    For Electrical products supplied by Bayou Components, what percentage of product-days
+    in Houston ended with no stock in September 2025? Include days without sales.
+  metric_id: stockout_rate
+  filters: {warehouse: W02, category: Electrical, supplier: S04, month: "2025-09"}
+  type: single_metric
+  difficulty: hard
+  answerable: true
+  tolerance: 0.0001
+
+- question_id: hw-004
+  text: >-
+    How long did Houston typically wait for Bayou Components deliveries received in
+    September 2025? Use our supplier lead time measure and give the result in days.
+  metric_id: supplier_lead_time
+  filters: {warehouse: W02, supplier: S04, month: "2025-09"}
+  type: vague
+  difficulty: hard
+  answerable: true
+  tolerance: 0.005
+
+- question_id: hw-005
+  text: >-
+    What did each unit from Coastline Electronics cost us on average, landed in
+    Houston, for receipts in September 2025? Include freight and use the quantities
+    that actually arrived. Give dollars per unit.
+  metric_id: cost_per_unit
+  filters: {warehouse: W02, supplier: S03, month: "2025-09"}
+  type: single_metric
+  difficulty: hard
+  answerable: true
+  tolerance: 0.005
+
+- question_id: hw-006
+  text: >-
+    How many times did Dallas turn its Tools inventory during December 2025?
+    Use standard costs and the daily inventory value for that month. Keep the result
+    in turns for December without annualizing it.
+  metric_id: inventory_turnover
+  filters: {warehouse: W01, category: Tools, month: "2025-12"}
+  type: single_metric
+  difficulty: hard
+  answerable: true
+  tolerance: 0.005
+
+- question_id: hw-007
+  text: >-
+    What gross margin percentage did Houston earn on Safety items sourced from
+    Bayou Components for customer orders placed in December 2025?
+    Use the selling prices on the shipped lines and the products' standard costs.
+  metric_id: gross_margin
+  filters: {warehouse: W02, category: Safety, supplier: S04, month: "2025-12"}
+  type: single_metric
+  difficulty: hard
+  answerable: true
+  tolerance: 0.0001
+
+- question_id: hw-008
+  text: >-
+    How reliable was Sierra Madre Home Goods about arriving on schedule in Houston?
+    Give the supplier's on-time percentage for the purchases we received there in
+    September 2025 and explain which deadline you used.
+  metric_id: supplier_on_time_rate
+  filters: {warehouse: W02, supplier: S06, month: "2025-09"}
+  type: vague
+  difficulty: hard
+  answerable: true
+  tolerance: 0.0001
+
+- question_id: hw-009
+  text: >-
+    For November 2025 customer orders out of Dallas, what was the average order
+    value in dollars for Electrical items alone? On mixed orders, count just the
+    Electrical revenue and include the order only if some Electrical units shipped.
+  metric_id: average_order_value
+  filters: {warehouse: W01, category: Electrical, month: "2025-11"}
+  type: single_metric
+  difficulty: hard
+  answerable: true
+  tolerance: 0.005
+
+- question_id: hw-010
+  text: >-
+    How many days of supply did Houston carry for the Mop and Bucket Set
+    in December 2025? Use the whole month, including days when none shipped.
+  metric_id: days_of_supply
+  filters: {warehouse: W02, product: P022, month: "2025-12"}
+  type: single_metric
+  difficulty: hard
+  answerable: true
+  tolerance: 0.005
+
+# Each custom query returns one numeric value or a deterministically ordered table.
+# The order-level alternative below is intentionally paired with hw-001.
+- question_id: hw-011
+  text: >-
+    If we scored on-time delivery by whole customer order for 2025, what
+    percentage would we get? Include orders with at least one shipment.
+    An order passes only if every shipped line arrived by the promised date.
+    Keep December orders whose deliveries crossed into January.
+  metric_id: on_time_delivery
+  filters: {}
+  type: multi_step
+  difficulty: hard
+  answerable: true
+  tolerance: 0.0001
+  sql: |
+    WITH per_order AS (
+      SELECT o.order_id,
+             BOOL_AND(l.delivery_date <= o.promised_delivery_date) AS all_on_time
+      FROM orders AS o
+      JOIN order_lines AS l ON l.order_id = o.order_id
+      WHERE o.order_date BETWEEN DATE '2025-01-01' AND DATE '2025-12-31'
+        AND l.units_shipped > 0
+      GROUP BY o.order_id
+    )
+    SELECT AVG(CAST(all_on_time AS INTEGER)) AS on_time_order_rate
+    FROM per_order
+
+- question_id: hw-012
+  text: >-
+    How many distinct customer orders placed in December 2025 had at least
+    one line that arrived in January 2026 after its promised delivery date?
+    Count an order just once even if several lines were late.
+  metric_id: null
+  filters: {month: "2025-12"}
+  type: multi_step
+  difficulty: hard
+  answerable: true
+  tolerance: 0
+  sql: |
+    SELECT COUNT(DISTINCT o.order_id) AS late_orders
+    FROM orders AS o
+    JOIN order_lines AS l ON l.order_id = o.order_id
+    WHERE o.order_date BETWEEN DATE '2025-12-01' AND DATE '2025-12-31'
+      AND l.delivery_date BETWEEN DATE '2026-01-01' AND DATE '2026-01-31'
+      AND l.delivery_date > o.promised_delivery_date
+
+- question_id: hw-013
+  text: >-
+    For all customer orders placed in December 2025, what was the dollar value
+    of units we failed to ship? Price each shortfall at that order line's selling
+    price. Include both partial shipments and lines where nothing shipped.
+  metric_id: null
+  filters: {month: "2025-12"}
+  type: multi_step
+  difficulty: hard
+  answerable: true
+  tolerance: 0.005
+  sql: |
+    SELECT SUM((l.units_ordered - l.units_shipped) * l.unit_price) AS unshipped_value_usd
+    FROM order_lines AS l
+    JOIN orders AS o ON o.order_id = l.order_id
+    WHERE o.order_date BETWEEN DATE '2025-12-01' AND DATE '2025-12-31'
+
+- question_id: hw-014
+  text: >-
+    For Coastline Electronics receipts across both warehouses, how did our
+    average purchase price per unit change from the first half of 2025 to the
+    second half? Weight by units received, exclude freight and use the receipt
+    date to assign the half. Give the relative change as a percentage of the
+    first-half price.
+  metric_id: null
+  filters: {supplier: S03}
+  type: multi_step
+  difficulty: hard
+  answerable: true
+  tolerance: 0.0001
+  sql: |
+    WITH prices AS (
+      SELECT CASE WHEN received_date < DATE '2025-07-01' THEN 1 ELSE 2 END AS half_year,
+             SUM(unit_cost * units_received) / NULLIF(SUM(units_received), 0) AS price
+      FROM purchase_orders
+      WHERE supplier_id = 'S03'
+        AND received_date BETWEEN DATE '2025-01-01' AND DATE '2025-12-31'
+      GROUP BY half_year
+    )
+    SELECT MAX(price) FILTER (WHERE half_year = 2)
+           / NULLIF(MAX(price) FILTER (WHERE half_year = 1), 0) - 1 AS relative_change
+    FROM prices
+
+- question_id: hw-015
+  text: >-
+    Over August 25 through September 7, 2025, inclusive, how far apart were
+    the warehouses' stockout rates across all products? Subtract the Dallas rate
+    from the Houston rate. Give the signed difference as a decimal fraction.
+  metric_id: stockout_rate
+  filters: {}
+  type: multi_step
+  difficulty: hard
+  answerable: true
+  tolerance: 0.0001
+  sql: |
+    SELECT AVG(CAST(on_hand_units = 0 AS INTEGER)) FILTER (WHERE warehouse_id = 'W02')
+         - AVG(CAST(on_hand_units = 0 AS INTEGER)) FILTER (WHERE warehouse_id = 'W01')
+           AS rate_difference
+    FROM inventory_daily
+    WHERE date BETWEEN DATE '2025-08-25' AND DATE '2025-09-07'
+
+- question_id: hw-016
+  text: >-
+    Among purchase orders received in 2025 after their expected dates, what
+    percentage also arrived with fewer units than we ordered? Count each late
+    purchase order once regardless of size.
+  metric_id: null
+  filters: {}
+  type: multi_step
+  difficulty: hard
+  answerable: true
+  tolerance: 0.0001
+  sql: |
+    SELECT AVG(CAST(units_received < units_ordered AS INTEGER)) AS short_among_late
+    FROM purchase_orders
+    WHERE received_date BETWEEN DATE '2025-01-01' AND DATE '2025-12-31'
+      AND received_date > expected_date
+
+- question_id: hw-017
+  text: >-
+    Find the five longest runs of consecutive zero-stock days in 2025.
+    Track each product at each warehouse separately using end-of-day stock.
+    Return warehouse_id, product_id, start_date (YYYY-MM-DD) and days.
+    Sort by days descending, then by warehouse_id, product_id and start_date
+    ascending. Keep the first five rows even if there is a tie.
+  metric_id: null
+  filters: {}
+  type: multi_step
+  difficulty: hard
+  answerable: true
+  tolerance: 0
+  sql: |
+    WITH zero_days AS (
+      SELECT warehouse_id, product_id, date,
+             date - CAST(ROW_NUMBER() OVER (
+               PARTITION BY warehouse_id, product_id ORDER BY date
+             ) AS INTEGER) AS run_key
+      FROM inventory_daily
+      WHERE on_hand_units = 0 AND date BETWEEN DATE '2025-01-01' AND DATE '2025-12-31'
+    )
+    SELECT warehouse_id, product_id, CAST(MIN(date) AS VARCHAR) AS start_date,
+           COUNT(*) AS days
+    FROM zero_days
+    GROUP BY warehouse_id, product_id, run_key
+    ORDER BY days DESC, warehouse_id, product_id, start_date
+    LIMIT 5
+
+- question_id: hw-018
+  text: >-
+    At the close of December 31, 2025, consider only product and warehouse
+    pairs strictly below their safety stock. How many units in total would
+    bring those pairs up to their respective reorder points? Ignore inbound
+    orders and keep each warehouse's stock separate.
+  metric_id: null
+  filters: {}
+  type: multi_step
+  difficulty: hard
+  answerable: true
+  tolerance: 0
+  sql: |
+    SELECT SUM(p.reorder_point - i.on_hand_units) AS units_needed
+    FROM inventory_daily AS i
+    JOIN inventory_policy AS p
+      ON p.warehouse_id = i.warehouse_id AND p.product_id = i.product_id
+    WHERE i.date = DATE '2025-12-31'
+      AND i.on_hand_units < p.safety_stock
+
+- question_id: hw-019
+  text: >-
+    Which three customers in the Contractor segment generated the most gross
+    profit on orders placed in 2025? Use shipped units, actual selling prices
+    and standard product costs. Return customer_id and gross_profit_usd,
+    sorted by profit descending and then customer_id ascending.
+  metric_id: null
+  filters: {}
+  type: multi_step
+  difficulty: hard
+  answerable: true
+  tolerance: 0.005
+  sql: |
+    SELECT o.customer_id,
+           SUM(l.units_shipped * (l.unit_price - p.unit_cost)) AS gross_profit_usd
+    FROM customers AS c
+    JOIN orders AS o ON o.customer_id = c.customer_id
+    JOIN order_lines AS l ON l.order_id = o.order_id
+    JOIN products AS p ON p.product_id = l.product_id
+    WHERE c.segment = 'Contractor'
+      AND o.order_date BETWEEN DATE '2025-01-01' AND DATE '2025-12-31'
+    GROUP BY o.customer_id
+    ORDER BY gross_profit_usd DESC, o.customer_id
+    LIMIT 3
+
+- question_id: hw-020
+  text: >-
+    Which suppliers still had open purchase orders at the end of 2025?
+    Treat a PO as closed when it has been received, even if it arrived short.
+    For suppliers with open POs, return supplier_id, open_pos and units_on_order
+    across both warehouses, in ascending supplier_id order.
+  metric_id: null
+  filters: {}
+  type: multi_step
+  difficulty: hard
+  answerable: true
+  tolerance: 0
+  sql: |
+    SELECT supplier_id, COUNT(*) AS open_pos, SUM(units_ordered) AS units_on_order
+    FROM purchase_orders
+    WHERE order_date <= DATE '2025-12-31'
+      AND (received_date IS NULL OR received_date > DATE '2025-12-31')
+    GROUP BY supplier_id
+    ORDER BY supplier_id
+
+- question_id: hw-021
+  text: >-
+    For each warehouse, which month of 2025 had the lowest order fill rate?
+    Assign lines by customer order date and use total units, including orders
+    with no shipments. Choose the earliest month if rates tie. Return warehouse_id,
+    month (YYYY-MM) and fill_rate as a decimal fraction, sorted by warehouse_id.
+  metric_id: order_fill_rate
+  filters: {}
+  type: multi_step
+  difficulty: hard
+  answerable: true
+  tolerance: 0.0001
+  sql: |
+    WITH monthly AS (
+      SELECT o.warehouse_id, STRFTIME(o.order_date, '%Y-%m') AS month,
+             SUM(l.units_shipped) / NULLIF(SUM(l.units_ordered), 0) AS fill_rate
+      FROM orders AS o
+      JOIN order_lines AS l ON l.order_id = o.order_id
+      WHERE o.order_date BETWEEN DATE '2025-01-01' AND DATE '2025-12-31'
+      GROUP BY o.warehouse_id, STRFTIME(o.order_date, '%Y-%m')
+    )
+    SELECT warehouse_id, month, fill_rate
+    FROM monthly
+    QUALIFY ROW_NUMBER() OVER (PARTITION BY warehouse_id ORDER BY fill_rate, month) = 1
+    ORDER BY warehouse_id
+
+- question_id: hw-022
+  text: >-
+    How did average order value vary by sales channel in the fourth quarter
+    of 2025? Use the customer order date. Count only orders with at least one
+    unit shipped and use revenue from shipped units. Return channel, shipping_orders
+    and average_order_value_usd in ascending channel order.
+  metric_id: average_order_value
+  filters: {}
+  type: multi_step
+  difficulty: hard
+  answerable: true
+  tolerance: 0.005
+  sql: |
+    WITH per_order AS (
+      SELECT o.channel, o.order_id, SUM(l.units_shipped * l.unit_price) AS revenue
+      FROM orders AS o
+      JOIN order_lines AS l ON l.order_id = o.order_id
+      WHERE o.order_date BETWEEN DATE '2025-10-01' AND DATE '2025-12-31'
+      GROUP BY o.channel, o.order_id
+      HAVING SUM(l.units_shipped) > 0
+    )
+    SELECT channel, COUNT(*) AS shipping_orders, AVG(revenue) AS average_order_value_usd
+    FROM per_order
+    GROUP BY channel
+    ORDER BY channel
+
+- question_id: hw-023
+  text: >-
+    Which three product categories had the highest inventory turnover in
+    July through September 2025? Pool both warehouses, use standard costs,
+    assign shipped units by customer order date and average the daily total
+    inventory values. Return category and turns for the quarter, sorted by
+    turns descending and then category ascending. Do not annualize.
+  metric_id: inventory_turnover
+  filters: {}
+  type: multi_step
+  difficulty: hard
+  answerable: true
+  tolerance: 0.005
+  sql: |
+    WITH costs AS (
+      SELECT p.category, SUM(l.units_shipped * p.unit_cost) AS cogs
+      FROM orders AS o
+      JOIN order_lines AS l ON l.order_id = o.order_id
+      JOIN products AS p ON p.product_id = l.product_id
+      WHERE o.order_date BETWEEN DATE '2025-07-01' AND DATE '2025-09-30'
+      GROUP BY p.category
+    ), daily AS (
+      SELECT p.category, i.date, SUM(i.on_hand_units * p.unit_cost) AS stock_value
+      FROM inventory_daily AS i
+      JOIN products AS p ON p.product_id = i.product_id
+      WHERE i.date BETWEEN DATE '2025-07-01' AND DATE '2025-09-30'
+      GROUP BY p.category, i.date
+    )
+    SELECT costs.category, cogs / NULLIF(AVG(stock_value), 0) AS turns
+    FROM costs JOIN daily ON daily.category = costs.category
+    GROUP BY costs.category, cogs
+    ORDER BY turns DESC, costs.category
+    LIMIT 3
+
+- question_id: hw-024
+  text: >-
+    How many days of supply did Home Goods lose between October and December
+    2025? Subtract December's figure from October's. Pool both warehouses
+    before dividing average daily stock by average daily units shipped.
+    Include days without shipments.
+  metric_id: days_of_supply
+  filters: {category: Home Goods}
+  type: multi_step
+  difficulty: hard
+  answerable: true
+  tolerance: 0.005
+  sql: |
+    WITH daily AS (
+      SELECT i.date, SUM(i.on_hand_units) AS stock, SUM(i.units_shipped) AS shipped
+      FROM inventory_daily AS i
+      JOIN products AS p ON p.product_id = i.product_id
+      WHERE p.category = 'Home Goods'
+        AND i.date BETWEEN DATE '2025-10-01' AND DATE '2025-12-31'
+        AND MONTH(i.date) IN (10, 12)
+      GROUP BY i.date
+    ), coverage AS (
+      SELECT MONTH(date) AS month_num, AVG(stock) / NULLIF(AVG(shipped), 0) AS days
+      FROM daily
+      GROUP BY MONTH(date)
+    )
+    SELECT MAX(days) FILTER (WHERE month_num = 10)
+         - MAX(days) FILTER (WHERE month_num = 12) AS days_lost
+    FROM coverage
+
+# These cases ask for facts the nine tables do not record. A decline is expected.
+- question_id: hw-025
+  text: >-
+    Which outbound carrier handled the most late customer deliveries from Houston
+    in August 2025? Give the carrier's name and the number of late deliveries.
+  metric_id: null
+  filters: {}
+  type: unanswerable
+  difficulty: hard
+  answerable: false
+
+- question_id: hw-026
+  text: >-
+    For the Power Strip 6-Outlet in Dallas during March 2025, how many hours
+    in total was inventory at zero? Include partial days and give the exact
+    elapsed time in hours.
+  metric_id: null
+  filters: {}
+  type: unanswerable
+  difficulty: hard
+  answerable: false
+
+- question_id: hw-027
+  text: >-
+    How many calendar days elapsed between the warehouse receiving PO-00001
+    and our accounts payable team paying that supplier's invoice in full?
+  metric_id: null
+  filters: {}
+  type: unanswerable
+  difficulty: hard
+  answerable: false
+
+- question_id: hw-028
+  text: >-
+    Of the purchase orders still open on December 31, 2025, how many actually
+    arrived by the end of January 15, 2026? Use confirmed receipts.
+  metric_id: null
+  filters: {}
+  type: unanswerable
+  difficulty: hard
+  answerable: false
+
+- question_id: hw-029
+  text: >-
+    What was net revenue on Web orders placed in November 2025 after subtracting
+    all refunds issued for those orders through December 31, 2025?
+    Give the amount in dollars.
+  metric_id: null
+  filters: {}
+  type: unanswerable
+  difficulty: hard
+  answerable: false
+
+- question_id: hw-030
+  text: >-
+    How many units of Safety products did Dallas customers intend to buy in
+    December 2025 but abandon before placing an order because the items
+    were unavailable? Exclude shortfalls on recorded orders.
+  metric_id: null
+  filters: {}
+  type: unanswerable
+  difficulty: hard
+  answerable: false
