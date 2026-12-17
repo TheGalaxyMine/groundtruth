@@ -32,6 +32,8 @@ python -m pip install -e '.[test]'
 python -m pytest
 python -m pytest tests/data
 python -m groundtruth.data --dataset raw
+python -c 'from groundtruth.testbank import build_testbank; print(build_testbank())'
+python -m groundtruth.mcp_server
 ```
 
-The last command builds `data/groundtruth.duckdb` from the original CSVs, runs all checks and writes `data/checks.json`. Use `--dataset planted_bugs` only for an intentional quality experiment. It replaces the active dataset and should report failures. Rebuild `raw` before generating an answer key.
+The last command builds `data/groundtruth.duckdb` from the original CSVs, runs all checks and writes `data/checks.json`. Use `--dataset planted_bugs` only for an intentional quality experiment. It replaces the active dataset and should report failures. Rebuild `raw` before generating an answer key. The bank command writes `questions/generated/questions.jsonl`, which holds the private answer key. The last command serves the four read-only tools over stdio for an MCP client and logs each call to `results/mcp_calls.jsonl`.
