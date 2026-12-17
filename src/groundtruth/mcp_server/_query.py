@@ -17,6 +17,8 @@ MAX_ROWS = 1000
 TIMEOUT_SECONDS = 10.0
 # After interrupt(), how long to wait before abandoning a query that ignores it.
 GRACE_SECONDS = 0.5
+# Abandoned queries still running before new queries are refused.
+MAX_ABANDONED = 2
 MAX_RESPONSE_BYTES = 1_048_576  # UTF-8 JSON of the whole QueryResult
 
 # Scalar functions that read settings, variables or the environment. Table
@@ -57,14 +59,26 @@ class QueryCancelled(Exception):
     """The caller cancelled the query before it finished."""
 
 
+class QueryBusy(QueryError):
+    """Too many abandoned queries are still stopping to start another."""
+
+
 _connections = 0
+_abandoned = 0
 _connections_lock = threading.Lock()
+_Worker = threading.Thread
 
 
 def open_connections() -> int:
     """Connections still held by queries, including abandoned ones that are finishing."""
     with _connections_lock:
         return _connections
+
+
+def abandoned_queries() -> int:
+    """Timed-out or cancelled queries that ignored interrupt() and are still running."""
+    with _connections_lock:
+        return _abandoned
 
 
 def run_query(sql: str) -> QueryResult:
@@ -80,9 +94,14 @@ def execute(sql: str, cancel: threading.Event | None = None) -> QueryResult:
     period and returns; a query that ignores the interrupt finishes in the
     background and still closes its connection.
     """
-    global _connections
+    global _connections, _abandoned
     if not isinstance(sql, str):
         raise QueryRejected("sql must be a string containing one SELECT statement")
+    # Each abandoned query can hold CPU and memory beyond the limits until it ends.
+    if abandoned_queries() >= MAX_ABANDONED:
+        raise QueryBusy(
+            "Server busy: an earlier query is still stopping; retry shortly"
+        )
     timeout = TIMEOUT_SECONDS
     cancel = cancel or threading.Event()
     db = _database.connect()
@@ -90,11 +109,23 @@ def execute(sql: str, cancel: threading.Event | None = None) -> QueryResult:
         _connections += 1
     guard = threading.Lock()  # interrupt() never races close()
     closed = False
+    abandoned = False
     outcome: dict[str, Any] = {}
 
-    def work() -> None:
+    def release() -> None:
         nonlocal closed
-        global _connections
+        global _connections, _abandoned
+        with guard:
+            if closed:
+                return
+            closed = True
+            db.close()
+            with _connections_lock:
+                _connections -= 1
+                if abandoned:
+                    _abandoned -= 1
+
+    def work() -> None:
         try:
             _validate(db, sql)
             cursor = db.execute(sql)
@@ -109,14 +140,14 @@ def execute(sql: str, cancel: threading.Event | None = None) -> QueryResult:
         except BaseException as error:  # noqa: BLE001 - re-raised in the caller's thread
             outcome["error"] = error
         finally:
-            with guard:
-                closed = True
-                db.close()
-            with _connections_lock:
-                _connections -= 1
+            release()
 
-    worker = threading.Thread(target=work, name="groundtruth-query", daemon=True)
-    worker.start()
+    try:
+        worker = _Worker(target=work, name="groundtruth-query", daemon=True)
+        worker.start()
+    except BaseException:
+        release()
+        raise
     deadline = time.monotonic() + timeout
     while worker.is_alive() and not cancel.is_set():
         remaining = deadline - time.monotonic()
@@ -129,6 +160,11 @@ def execute(sql: str, cancel: threading.Event | None = None) -> QueryResult:
             if not closed:
                 db.interrupt()
         worker.join(GRACE_SECONDS)
+        with guard:
+            if not closed:  # still running: count it until the worker releases
+                abandoned = True
+                with _connections_lock:
+                    _abandoned += 1
         if cancel.is_set():
             raise QueryCancelled("cancelled by client")
         raise QueryTimeout(f"Query cancelled after {timeout:g} seconds")
@@ -205,11 +241,19 @@ def _validate(db: duckdb.DuckDBPyConnection, sql: str) -> None:
         raise QueryRejected(f"Only SELECT is allowed, got {statements[0].type.name}")
 
     # The parser's own tree, so the check sees exactly what will execute.
-    tree = json.loads(
-        db.execute(
-            "SELECT json_serialize_sql(?, skip_null := true, skip_empty := true)", [sql]
-        ).fetchone()[0]
-    )
+    try:
+        tree = json.loads(
+            db.execute(
+                "SELECT json_serialize_sql(?, skip_null := true, skip_empty := true)",
+                [sql],
+            ).fetchone()[0]
+        )
+    except RecursionError:
+        raise QueryRejected(
+            "Query is nested too deeply; flatten subqueries or use WITH"
+        ) from None
+    if not isinstance(tree, dict) or not isinstance(tree.get("statements"), list):
+        raise _unexpected()
     if tree.get("error") or len(tree.get("statements", [])) != 1:
         raise QueryRejected(
             "Only a single read-only SELECT is allowed: "
@@ -217,7 +261,12 @@ def _validate(db: duckdb.DuckDBPyConnection, sql: str) -> None:
         )
     allowed = set(_database.loaded_tables(db))
     catalog = _database.catalog_name(db)
-    _check(tree["statements"][0], frozenset(), allowed, catalog)
+    try:
+        _check(tree["statements"][0], frozenset(), allowed, catalog)
+    except RecursionError:
+        raise QueryRejected(
+            "Query is nested too deeply; flatten subqueries or use WITH"
+        ) from None
     _check_plan(db, sql, allowed, catalog)
 
 
@@ -230,10 +279,16 @@ def _check(node: Any, ctes: frozenset[str], tables: set[str], catalog: str) -> N
         return
 
     cte_map = node.get("cte_map")
-    if isinstance(cte_map, dict):
+    if cte_map is not None:
+        if not isinstance(cte_map, dict) or not isinstance(
+            cte_map.get("map", []), list
+        ):
+            raise _unexpected()
         ctes = _check_ctes(cte_map.get("map", []), ctes, tables, catalog)
 
+    # "type" is a string for query nodes but an object for typed literals.
     kind = node.get("type")
+    kind = kind if isinstance(kind, str) else None
     if kind == "BASE_TABLE":
         _check_table(node, ctes, tables, catalog)
     elif kind in {"TABLE_FUNCTION", "SHOW_REF"}:
@@ -262,8 +317,12 @@ def _check_ctes(
     """
     visible = set(outer)
     for entry in entries:
-        name = str(entry["key"]).lower()
+        if not isinstance(entry, dict) or not isinstance(entry.get("key"), str):
+            raise _unexpected()
+        name = entry["key"].lower()
         definition = entry.get("value", {})
+        if not isinstance(definition, dict):
+            raise _unexpected()
         body = definition.get("query_node", {})
         scope = frozenset(visible)
         for key, value in definition.items():
@@ -317,6 +376,8 @@ def _check_plan(
         info = node.get("extra_info")
         info = info if isinstance(info, dict) else {}
         children = node.get("children") or []
+        if not isinstance(children, list):
+            raise QueryRejected("Could not verify the query plan")
         table = info.get("Table")
         if table is not None:
             parts = str(table).lower().split(".")
@@ -326,6 +387,10 @@ def _check_plan(
         elif "Function" in info or (not children and name not in _SAFE_LEAVES):
             raise _outside()
         stack.extend(children)
+
+
+def _unexpected() -> QueryRejected:
+    return QueryRejected("Could not verify the query structure")
 
 
 def _outside() -> QueryRejected:

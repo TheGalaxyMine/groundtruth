@@ -299,3 +299,93 @@ def test_closing_the_session_mid_call_still_logs_it(project):
     assert wait_until(log.exists, 5)
     [record] = read_log(log)
     assert record["status"] == "error" and record["error"] == "cancelled by client"
+
+
+@pytest.fixture
+def stuck_worker(monkeypatch):
+    """Make validation ignore interrupt() until released, like a stubborn query."""
+    from groundtruth.mcp_server import _query
+
+    release = threading.Event()
+    original = _query._validate
+
+    def stuck(db, sql):
+        if "stuck" in sql:
+            release.wait(60)
+        return original(db, sql)
+
+    monkeypatch.setattr(_query, "_validate", stuck)
+    monkeypatch.setattr(_query, "TIMEOUT_SECONDS", 0.1)
+    monkeypatch.setattr(_query, "GRACE_SECONDS", 0.05)
+    yield release
+    release.set()
+    assert wait_until(lambda: _query.abandoned_queries() == 0, 10)
+
+
+def test_abandoned_queries_are_capped(project, stuck_worker):
+    from groundtruth.mcp_server import _query
+
+    assert _query.MAX_ABANDONED == 2
+    for _ in range(2):
+        with pytest.raises(mcp_server.QueryTimeout):
+            mcp_server.run_query("SELECT 1 AS stuck")
+    assert _query.abandoned_queries() == 2
+
+    started = time.monotonic()
+    with pytest.raises(mcp_server.QueryBusy, match="Server busy") as caught:
+        mcp_server.run_query("SELECT COUNT(*) AS n FROM products")
+    assert "retry" in str(caught.value)
+    assert isinstance(caught.value, mcp_server.QueryError)
+    assert time.monotonic() - started < 0.5
+    assert _query.open_connections() == 2  # refused before opening a connection
+
+    stuck_worker.set()
+    assert wait_until(lambda: _query.abandoned_queries() == 0, 10)
+    assert wait_until(lambda: _query.open_connections() == 0, 10)
+    assert mcp_server.run_query("SELECT COUNT(*) AS n FROM products")["rows"] == [[30]]
+
+
+def test_concurrent_queries_below_the_cap_are_unaffected(project, stuck_worker):
+    from concurrent.futures import ThreadPoolExecutor
+
+    from groundtruth.mcp_server import _query
+
+    with pytest.raises(mcp_server.QueryTimeout):
+        mcp_server.run_query("SELECT 1 AS stuck")
+    assert _query.abandoned_queries() == 1
+
+    _query.TIMEOUT_SECONDS = 10.0  # restored by monkeypatch
+    sql = "SELECT COUNT(*) AS n FROM order_lines"
+    with ThreadPoolExecutor(6) as pool:
+        results = list(pool.map(mcp_server.run_query, [sql] * 6))
+    assert [r["rows"] for r in results] == [[[13551]]] * 6
+
+
+def test_busy_refusal_is_a_logged_tool_error(project, monkeypatch):
+    from groundtruth.mcp_server import _query, _server
+
+    monkeypatch.setattr(_query, "abandoned_queries", lambda: _query.MAX_ABANDONED)
+    log = _server.CallLog(_server.Session(None, None, None))
+    result = anyio.run(
+        _server.handle_call, log, "agent", "run_query", {"sql": "SELECT 1 AS one"}
+    )
+    assert result.is_error
+    assert result.content[0].text.startswith("Server busy")
+    [record] = read_log(project / "results/mcp_calls.jsonl")
+    assert record["status"] == "error" and record["error"].startswith("Server busy")
+    assert record["tool"] == "run_query" and record["agent"] == "agent"
+
+
+def test_failed_thread_start_releases_the_connection(project, monkeypatch):
+    from groundtruth.mcp_server import _query
+
+    class NoThreads(threading.Thread):
+        def start(self):
+            raise RuntimeError("can't start new thread")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(_query, "_Worker", NoThreads)
+        with pytest.raises(RuntimeError, match="can't start new thread"):
+            mcp_server.run_query("SELECT 1 AS one")
+    assert _query.open_connections() == 0
+    assert mcp_server.run_query("SELECT 1 AS one")["rows"] == [[1]]

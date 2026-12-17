@@ -7,6 +7,7 @@ four tools over stdio. The functions below are the same tools for direct use.
 from groundtruth.metrics import Metric, MetricSummary, get_metric, list_metrics
 
 from ._query import (
+    QueryBusy,
     QueryError,
     QueryRejected,
     QueryResult,
@@ -20,6 +21,7 @@ __all__ = [
     "Column",
     "Metric",
     "MetricSummary",
+    "QueryBusy",
     "QueryError",
     "QueryRejected",
     "QueryResult",

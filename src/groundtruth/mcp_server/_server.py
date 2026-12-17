@@ -271,6 +271,56 @@ def _agent(ctx: Any) -> str | None:
     return getattr(info, "name", None)
 
 
+async def handle_call(
+    log: CallLog, agent: str | None, name: str, arguments: Any
+) -> types.CallToolResult:
+    """Run one tool call and log it exactly once, even if the call is cancelled."""
+    started_at = datetime.now(UTC).isoformat()
+    clock = time.perf_counter()
+    status, error, value = "error", "cancelled by client", None
+    cancel = threading.Event()
+    try:
+        tool = TOOLS.get(name)
+        if tool is None:
+            raise ValueError(f"Unknown tool {name!r}; available: {', '.join(TOOLS)}")
+        checked = _check_arguments(tool, arguments)
+        extra = {"cancel": cancel} if tool.cancellable else {}
+        # On cancellation, stop waiting at once; the query sees `cancel` and stops.
+        value = await anyio.to_thread.run_sync(
+            lambda: tool.call(**checked, **extra), abandon_on_cancel=True
+        )
+        status, error = "ok", None
+    except QueryTimeout as exc:
+        status, error = "timeout", str(exc)
+    except Exception as exc:  # noqa: BLE001 - every failure is a logged tool error
+        status, error = "error", str(exc) or type(exc).__name__
+    finally:
+        # Also reached when the client cancels or disconnects mid-call, so the
+        # runner's trace counts every call exactly once.
+        if status == "error" and error == "cancelled by client":
+            cancel.set()
+        log.write(
+            agent=agent,
+            tool=name,
+            arguments=arguments,
+            started_at=started_at,
+            elapsed_ms=round((time.perf_counter() - clock) * 1000, 3),
+            status=status,
+            error=error,
+        )
+    if error is not None:
+        return types.CallToolResult(
+            content=[types.TextContent(type="text", text=error)], is_error=True
+        )
+    structured = value if isinstance(value, dict) else {"result": value}
+    return types.CallToolResult(
+        content=[
+            types.TextContent(type="text", text=json.dumps(value, ensure_ascii=False))
+        ],
+        structured_content=structured,
+    )
+
+
 def build_server(session: Session) -> Server:
     log = CallLog(session)
 
@@ -281,54 +331,7 @@ def build_server(session: Session) -> Server:
         ctx, params: types.CallToolRequestParams
     ) -> types.CallToolResult:
         arguments = params.arguments if params.arguments is not None else {}
-        started_at = datetime.now(UTC).isoformat()
-        clock = time.perf_counter()
-        status, error, value = "error", "cancelled by client", None
-        cancel = threading.Event()
-        try:
-            tool = TOOLS.get(params.name)
-            if tool is None:
-                raise ValueError(
-                    f"Unknown tool {params.name!r}; available: {', '.join(TOOLS)}"
-                )
-            checked = _check_arguments(tool, arguments)
-            extra = {"cancel": cancel} if tool.cancellable else {}
-            # On cancellation, stop waiting at once; the query sees `cancel` and stops.
-            value = await anyio.to_thread.run_sync(
-                lambda: tool.call(**checked, **extra), abandon_on_cancel=True
-            )
-            status, error = "ok", None
-        except QueryTimeout as exc:
-            status, error = "timeout", str(exc)
-        except Exception as exc:  # noqa: BLE001 - every failure is a logged tool error
-            status, error = "error", str(exc) or type(exc).__name__
-        finally:
-            # Also reached when the client cancels or disconnects mid-call, so the
-            # runner's trace counts every call exactly once.
-            if status == "error" and error == "cancelled by client":
-                cancel.set()
-            log.write(
-                agent=_agent(ctx),
-                tool=params.name,
-                arguments=arguments,
-                started_at=started_at,
-                elapsed_ms=round((time.perf_counter() - clock) * 1000, 3),
-                status=status,
-                error=error,
-            )
-        if error is not None:
-            return types.CallToolResult(
-                content=[types.TextContent(type="text", text=error)], is_error=True
-            )
-        structured = value if isinstance(value, dict) else {"result": value}
-        return types.CallToolResult(
-            content=[
-                types.TextContent(
-                    type="text", text=json.dumps(value, ensure_ascii=False)
-                )
-            ],
-            structured_content=structured,
-        )
+        return await handle_call(log, _agent(ctx), params.name, arguments)
 
     return Server(
         "groundtruth",
