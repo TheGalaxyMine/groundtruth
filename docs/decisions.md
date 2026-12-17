@@ -16,3 +16,14 @@
 - 2026-12-13 — Require a matching answer and an explanation score of at least 3 out of 4 so a correct number with an invented explanation still counts as a miss.
 - 2026-12-13 — Give repeat runs on the same UTC date a numeric suffix so consistency trials retain three separate answer sets.
 - 2026-12-13 — Give Reporting the workflow exception in the thread plan because the nightly job coordinates the reporting and alert steps. All other workers stay in their packages and matching tests.
+- 2026-12-14 — Have the lead prepare the shared pull request workflow before Wave 1 merges so both branches run the same tests on Python 3.11 and 3.12. Reporting retains ongoing ownership.
+- 2026-12-15 — Treat an absent check report as an incomplete load. The loader withdraws the previous report and locks both database files during replacement so a reader cannot reuse an uncommitted dataset after rollback.
+- 2026-12-15 — Keep the matching version of the source order lines available for rechecks because shipment totals alone cannot reveal a missing line with zero units shipped.
+- 2026-12-15 — Take the supplier from the purchase order and the category from the product ID so purchases from an alternate supplier still count in category totals.
+- 2026-12-15 — Assign the lead the 30 cases in `questions/handwritten.yaml` for owner review so the test-bank worker can consume a fixed input without writing its own benchmark.
+- 2026-12-17 — Cap each `run_query` response at 1 MiB of JSON and report larger results as errors. The row limit alone let a single 100 MB cell stall the client, and the largest realistic aggregate in the dataset is about 163 KB.
+- 2026-12-17 — Bind each bank build to the database identity recorded before its recheck and abandon the build if a load replaces the database, so concurrent loads cannot publish keys from unchecked data.
+- 2026-12-17 — Pin the MCP SDK to `mcp>=2.3,<3` because the server uses the 2.x low-level API, and an unpinned install could resolve an incompatible major version.
+- 2026-12-17 — Score a reply to an unanswerable question as a decline when it names the missing data, even if it adds a related figure for context. Treating missing data as zero is `Should have declined`.
+- 2026-12-17 — Require DuckDB 2.x because the MCP server's post-bind plan check reads the 2.x `EXPLAIN (FORMAT JSON)` layout. On 1.5.6 it fails closed and rejects ordinary queries, while the data and metric layers pass on both versions.
+- 2026-12-17 — Refuse `run_query` with a busy error while two queries that ignored cancellation are still stopping. The runner should treat that error as retryable, because those queries can outlive the 10-second timeout and exceed the 1 GB memory limit.

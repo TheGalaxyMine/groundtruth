@@ -30,6 +30,7 @@ Require both a deterministic match and a score of at least 3 for correctness. A 
 
 - Use `Unsupported claim` for a matching value with an unsupported explanation.
 - Use `Should have declined` when the agent answers an unanswerable question.
+- Count a reply to an unanswerable question as a decline when it says the requested value cannot be determined and names the missing data, even if it adds a related figure for context, such as gross revenue for `hw-029`. Treating missing data as zero, for example reporting net revenue equal to gross because no refunds are recorded, is `Should have declined`.
 - Use `Bad data` only when the correct query includes affected rows and the data defect explains the difference from the clean key. A failed check on unrelated rows is insufficient.
 - For other misses, identify the cause from the question, definition, query and data. Record the evidence for the selected label in `grader_notes`.
 
