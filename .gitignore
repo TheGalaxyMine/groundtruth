@@ -2,6 +2,11 @@
 data/groundtruth.duckdb
 data/*.duckdb.wal
 
+# Runtime outputs (see docs/contracts.md). The generated bank holds the private answer key.
+data/checks.json
+questions/generated/
+results/mcp_calls.jsonl
+
 # Secrets: API keys live in .env, never in git
 .env
 
@@ -10,6 +15,8 @@ __pycache__/
 *.pyc
 .venv/
 venv/
+*.egg-info/
+build/
 .pytest_cache/
 
 # OS and editors
