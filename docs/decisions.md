@@ -26,3 +26,4 @@
 - 2026-12-17 — Pin the MCP SDK to `mcp>=2.3,<3` because the server uses the 2.x low-level API, and an unpinned install could resolve an incompatible major version.
 - 2026-12-17 — Score a reply to an unanswerable question as a decline when it names the missing data, even if it adds a related figure for context. Treating missing data as zero is `Should have declined`.
 - 2026-12-17 — Require DuckDB 2.x because the MCP server's post-bind plan check reads the 2.x `EXPLAIN (FORMAT JSON)` layout. On 1.5.6 it fails closed and rejects ordinary queries, while the data and metric layers pass on both versions.
+- 2026-12-17 — Refuse `run_query` with a busy error while two queries that ignored cancellation are still stopping. The runner should treat that error as retryable, because those queries can outlive the 10-second timeout and exceed the 1 GB memory limit.
