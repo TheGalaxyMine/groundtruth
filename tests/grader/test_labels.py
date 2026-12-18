@@ -1049,3 +1049,21 @@ def test_caveat_with_conflicting_values_is_not_guessed(project):
     assert row["is_correct"] is False
     assert row["value_found"] is None
     assert "Conflicting" in row["grader_notes"]
+
+
+# ---------------------------------------------------------------- malformed reply objects
+
+
+def test_hw003_malformed_reply_with_the_right_value_is_correct(project):
+    text = (
+        '{"final_answer": "10.00%", "explanation": "Using the stockout rate metric ... is 10.00% (or 0.1000).", '
+        'dock: "inventory_daily, products, suppliers, warehouses"}'
+    )
+    hw003 = question(question_id="hw-003", type="single_metric", difficulty="hard",
+                     answer={"value": 0.1, "tolerance": 0.0001})
+    project.write_run([hw003], [answer("hw-003", text, text)])
+    grade(RUN_ID, judge=StubJudge())
+    [row] = project.graded()
+    assert row["is_correct"] is True
+    assert row["failure_label"] is None
+    assert row["value_found"] == pytest.approx(0.1)
