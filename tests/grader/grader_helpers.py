@@ -1,12 +1,32 @@
 """Shared offline helpers: run-directory builder, sample records and a stub judge."""
 
+import copy
 import hashlib
 import json
 import threading
 from pathlib import Path
 
+import yaml
+
 ROOT = Path(__file__).resolve().parents[2]
 RUN_ID = "2026-12-17"
+
+# The tests pin their own models config, so changing the repo's models or judge
+# order cannot change what they expect. It mirrors config/models.yaml on main as
+# of 2026-12-18. test_config.py checks the repo's real file separately.
+MODELS_CONFIG = {
+    "models": [
+        {"id": "claude", "provider": "anthropic", "model": "claude-sonnet-5-5",
+         "api_key_env": "ANTHROPIC_API_KEY", "input_usd_per_million": 2.0, "output_usd_per_million": 10.0},
+        {"id": "gpt", "provider": "openai", "model": "gpt-5.4-mini-2026-03-17",
+         "api_key_env": "OPENAI_API_KEY", "input_usd_per_million": 0.75, "output_usd_per_million": 4.5},
+        {"id": "gemini", "provider": "google", "model": "gemini-3.5-flash-lite",
+         "api_key_env": "GEMINI_API_KEY", "input_usd_per_million": 0.3, "output_usd_per_million": 2.5},
+        {"id": "ollama", "provider": "ollama", "model": "qwen3:8b", "base_url": "http://localhost:11434",
+         "api_key_env": None, "input_usd_per_million": 0, "output_usd_per_million": 0},
+    ],
+    "judge_models": ["claude", "gpt"],
+}
 LABELS = (
     "Misread question",
     "Wrong metric",
@@ -202,9 +222,12 @@ class Project:
 
 
 def _models_config():
-    import yaml
+    return copy.deepcopy(MODELS_CONFIG)
 
-    return yaml.safe_load((ROOT / "config/models.yaml").read_text(encoding="utf-8"))
+
+def write_models_config(root):
+    """Write the pinned models config into a fixture project."""
+    (root / "config/models.yaml").write_text(yaml.safe_dump(MODELS_CONFIG, sort_keys=False), encoding="utf-8")
 
 
 def verdict(score=4, reason="The explanation matches the evidence.", label=None):
