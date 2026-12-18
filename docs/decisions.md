@@ -42,5 +42,5 @@
 - 2026-12-17 — Use the OpenAI Responses API with `store=False` and encrypted reasoning so reasoning carries across tool turns without keeping state on OpenAI's side or exposing it in transcripts.
 - 2026-12-17 — Let the runner apply every retry itself, with SDK retries off, so each attempt appears in the transcript and the limits saved with the run describe what happened.
 - 2026-12-17 — Store a non-string `final_answer` or `explanation` as its JSON text, and have the grader read reply objects nested in a raw reply, so a model that returns a number or table object instead of a string is graded on its answer.
-- 2026-12-17 — Let the judge decide whether a figure next to a decline is context or an estimate of the missing value, because the decline rule depends on that difference and the parser cannot see it.
+- 2026-12-17 — Let the judge check every decline on an unanswerable question for an estimate of the missing value, because the decline rule depends on that difference and estimates can appear in forms the parser does not read, such as "$1.6 million" or a sentence in the explanation.
 - 2026-12-17 — Stop a run on billing, quota and invalid-key errors identified from the provider's error body, because some providers report them with retryable or per-request status codes.
