@@ -54,12 +54,12 @@ Apply this checklist to **each branch** in the wave. Failed checks or unresolved
     - `hw-023`: the column is named `inventory_turnover` where the question asked for `turns`.
     - A generated question answered with two figures, one of them right.
   - Question-design note: `hw-014`'s key (−1.85%) follows its wording, but each Coastline product's price rose. The blended price fell only because the mix of products bought changed.
-- [ ] With the merged runner and grader, change one factor at a time and compare before-and-after scores on the same bank.
-- [ ] Run three or four models with the same data, questions, tools and instructions. Save their versions and costs for the scoreboard.
+- [ ] With the merged runner and grader, change one factor at a time and compare before-and-after scores on the same bank. Deferred: the owner started Wave 4 first, and each full run costs about $2–4 on the owner's Gemini key.
+- [ ] Run three or four models with the same data, questions, tools and instructions. Save their versions and costs for the scoreboard. Deferred: only a Gemini key is available.
 
 ## Wave 4 — Report and ship
 
-- [ ] [07 Reporting and nightly runs](specs/07-reporting.md) · `feat/reporting` · Store results, export the Power BI tables and scoreboard, and schedule the [nightly run](architecture.md#nightly-run).
+- [ ] [07 Reporting and nightly runs](specs/07-reporting.md) · `feat/reporting` · Store results, export the Power BI tables and scoreboard, and schedule the [nightly run](architecture.md#nightly-run). Started on 2026-12-18 from `581dc0a`.
 - [ ] The owner builds the Power BI report in `dashboard/` and writes `README.md` from the exports. Include the KPI, agent, failure, metric accuracy, history and data health pages.
 - [ ] Gate 4 · Confirm that the scoreboard shows accuracy, cost per correct answer and median time by model. Demonstrate a next-morning alert after a controlled metric regression. Complete the review checklist for Reporting.
 - [ ] Follow the remaining [build order](spec.md#build-order) and verify a second dataset works with configuration changes only.

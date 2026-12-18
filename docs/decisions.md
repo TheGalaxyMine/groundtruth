@@ -47,3 +47,8 @@
 - 2026-12-18 — Ask once more, in plain words, when the tools-disabled final request returns no text, because Gemini kept requesting a tool call on 3 of 30 live questions and left empty answers.
 - 2026-12-18 — Recover the `final_answer` field from malformed reply JSON, because a live Gemini reply with one unquoted key turned a correct 10.00% into a miss.
 - 2026-12-18 — Make `gemini-flash` (`gemini-3.8-flash`) the first judge, ahead of Claude and GPT, because live runs use the owner's paid Gemini key and the grader takes the first judge distinct from the respondent without skipping missing keys. Gemini Flash judging Gemini Flash-Lite is a different model from the same family; on the 30 hand-written answers it agreed with an independent Claude labeler 30 of 30 times.
+- 2026-12-18 — Send alerts as GitHub issues in this private repository, because GitHub emails the owner without another account or secret. Local runs append to `results/alerts.jsonl`.
+- 2026-12-18 — Alert on an accuracy drop of more than 5 points, well above expected run-to-run noise on 230 questions, while a deliberately broken metric clears it.
+- 2026-12-18 — Keep nightly history on an orphan `nightly-results` branch so CI jobs share results without committing to `main`. The repository is private, so saved banks with answer keys stay private.
+- 2026-12-18 — Run only `gemini` nightly, and only once the owner adds `GEMINI_API_KEY` as a repository secret, because each night costs about $2-4 on the owner's paid key and the other models have no keys.
+- 2026-12-18 — Start Wave 4 before the Wave 3 factor experiments and model showdown, at the owner's request. Those runs need the owner's approval for their cost.

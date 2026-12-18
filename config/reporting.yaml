@@ -1,0 +1,16 @@
+# Reporting and nightly settings. The lead owns this file.
+alert:
+  # Alert when a model's accuracy drops by more than this absolute amount
+  # compared with its previous completed clean run (0.05 = 5 points).
+  margin: 0.05
+  # github_issue opens an issue in this repository (GitHub emails the owner).
+  # file appends one JSON line; runs outside GitHub Actions fall back to it.
+  destination: github_issue
+  file: results/alerts.jsonl
+
+nightly:
+  # Models the nightly job runs. Each needs its key as a repository secret;
+  # the job does nothing until GEMINI_API_KEY is set. About $2-4 per night.
+  models: [gemini]
+  # Orphan branch that keeps results history between CI jobs. Never main.
+  results_branch: nightly-results

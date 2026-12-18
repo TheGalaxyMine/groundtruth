@@ -224,6 +224,7 @@ groundtruth/
 │   ├── metrics.yaml             every metric defined once
 │   ├── models.yaml              which models to test and how
 │   ├── prompt.md                the instructions every agent gets
+│   ├── reporting.yaml           alert margin, alert destination, nightly models
 │   └── datasets.yaml            which dataset to load and from where
 │
 ├── data/
