@@ -10,6 +10,7 @@ Wave 4 · `feat/reporting` · Start after Gate 3.
 
 - Read the [reporting contract](../contracts.md#reporting-and-nightly-runs), [Power BI model](../spec.md#power-bi-in-groundtruth) and [nightly sequence](../architecture.md#nightly-run).
 - Use the run's saved metadata, bank, checks and graded answers, the shared metric definitions and checked raw data for the KPI table. Preserve the run's recorded versions and rates. Keep planted experiments distinct from clean baselines.
+- Read `config/reporting.yaml` for the alert margin and destination and the nightly models and results branch.
 - Write `results/groundtruth.duckdb`, the eight contracted CSVs under `results/exports/` and the separate `results/scoreboard.csv`. Send check-failure and accuracy-drop alerts through the configured destination. Keep credentials in the environment.
 
 ## Public interface
