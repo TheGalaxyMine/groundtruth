@@ -42,9 +42,11 @@ Apply this checklist to **each branch** in the wave. Failed checks or unresolved
 
 ## Wave 3 — Run and grade
 
-- [ ] [05 Runner](specs/05-runner.md) · `feat/runner` · Run one model over the full bank and log answers, queries, time, tokens and cost. Started on 2026-12-17 from `6a62f4d`.
-- [ ] [06 Grader](specs/06-grader.md) · `feat/grader` · Score answers and explanations, assign one label per miss and compare with 30 owner hand labels. Started on 2026-12-17 from `6a62f4d`.
+- [ ] [05 Runner](specs/05-runner.md) · `feat/runner` · [PR #8](https://github.com/TheGalaxyMine/groundtruth/pull/8) · Run one model over the full bank and log answers, queries, time, tokens and cost. 238 runner tests pass, and CI passes on both Python versions. A review found no blockers; its should-fix items and the re-review's nits are fixed. Awaiting the Gate 3 live run and the owner's merge.
+- [ ] [06 Grader](specs/06-grader.md) · `feat/grader` · [PR #9](https://github.com/TheGalaxyMine/groundtruth/pull/9) · Score answers and explanations, assign one label per miss and compare with 30 owner hand labels. 362 grader tests pass, and CI passes on both Python versions. Two review rounds found three blockers, all fixed. Awaiting the Gate 3 live run, the owner's hand labels and merge.
 - [ ] Gate 3 · Produce an end-to-end accuracy score and resolve any disagreement with the owner's 30 hand checks. Complete the review checklist for both branches.
+  - On 2026-12-18, the combined Wave 3 tree passed 960 tests on Python 3.11 and 3.12. Synthetic answers from three fake models to all 230 bank questions graded as expected, and a fake-model run through the real runner, MCP server and grader graded as expected on 22 questions.
+  - Still needed: a live run of one configured model over the full bank with API keys, live judge grading, and the owner's labels for the 30 hand-written questions.
 - [ ] With the merged runner and grader, change one factor at a time and compare before-and-after scores on the same bank.
 - [ ] Run three or four models with the same data, questions, tools and instructions. Save their versions and costs for the scoreboard.
 
