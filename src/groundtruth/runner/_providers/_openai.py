@@ -102,6 +102,9 @@ class OpenAIConversation:
                 }
             )
 
+    def add_user_text(self, text: str) -> None:
+        self.items.append({"role": "user", "content": text})
+
 
 class OpenAIProvider:
     def __init__(self, record: dict, client):

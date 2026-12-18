@@ -163,6 +163,9 @@ class OllamaConversation:
             message["content"] = error_text(r.output) if r.is_error else r.output
             self.messages.append(message)
 
+    def add_user_text(self, text: str) -> None:
+        self.messages.append({"role": "user", "content": text})
+
 
 class OllamaProvider:
     def __init__(self, record: dict, client: OllamaClient):
