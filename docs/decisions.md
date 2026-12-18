@@ -39,3 +39,5 @@
 - 2026-12-17 — Require transcript evidence for `Bad data`: the reported value must come from the agent's own query result on rows that failed a saved check within the question's scope. Without that evidence the miss stays an agent error.
 - 2026-12-17 — Keep the judge's reason in `grader_notes` on correct rows so the owner can check disputed correct verdicts at Gate 3.
 - 2026-12-17 — Ignore `results/runs/` because each run saves a copy of the bank with its answer keys. Reporting decides in Wave 4 what to publish from runs and exports.
+- 2026-12-17 — Use the OpenAI Responses API with `store=False` and encrypted reasoning so reasoning carries across tool turns without keeping state on OpenAI's side or exposing it in transcripts.
+- 2026-12-17 — Let the runner apply every retry itself, with SDK retries off, so each attempt appears in the transcript and the limits saved with the run describe what happened.

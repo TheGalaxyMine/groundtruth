@@ -34,6 +34,11 @@ python -m pytest tests/data
 python -m groundtruth.data --dataset raw
 python -c 'from groundtruth.testbank import build_testbank; print(build_testbank())'
 python -m groundtruth.mcp_server
+python -m groundtruth.runner --models claude
+python -m groundtruth.grader RUN_ID
+python -m groundtruth.grader --agreement RUN_ID
 ```
 
-The last command builds `data/groundtruth.duckdb` from the original CSVs, runs all checks and writes `data/checks.json`. Use `--dataset planted_bugs` only for an intentional quality experiment. It replaces the active dataset and should report failures. Rebuild `raw` before generating an answer key. The bank command writes `questions/generated/questions.jsonl`, which holds the private answer key. The last command serves the four read-only tools over stdio for an MCP client and logs each call to `results/mcp_calls.jsonl`.
+The data command builds `data/groundtruth.duckdb` from the original CSVs, runs all checks and writes `data/checks.json`. Use `--dataset planted_bugs` only for an intentional quality experiment. It replaces the active dataset and should report failures. Rebuild `raw` before generating an answer key. The bank command writes `questions/generated/questions.jsonl`, which holds the private answer key. The MCP command serves the four read-only tools over stdio for an MCP client and logs each call to `results/mcp_calls.jsonl`.
+
+The runner asks each named model every bank question through the MCP server and prints the run ID. It reads API keys from the environment and refuses to start on a failed data check. The grader scores a run with the first configured judge other than the respondent, which needs its own key. `--agreement` compares the owner's `hand_labels.jsonl` with the graded run. Runner and grader commands call paid APIs. Tests never do.
