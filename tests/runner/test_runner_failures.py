@@ -7,9 +7,9 @@ import threading
 
 import pytest
 from runner_fixtures import KEYS, QUESTIONS
-from runner_fakes import Fail, Final, Tools, read_jsonl, run_dir, standard_plan
+from runner_fakes import Fail, Final, Tools, quota_failure, read_jsonl, run_dir, standard_plan
 
-from groundtruth.runner import RunError
+from groundtruth.runner import RunError, RunInterrupted
 
 
 def failing_on(question_text, failure, then=None):
@@ -263,6 +263,16 @@ def test_run_json_says_running_while_models_answer(harness):
         ("google", "gemini", Fail(400, "API key not valid. Please pass a valid API key.", reason="API_KEY_INVALID")),
         ("anthropic", "claude", Fail(400, "Your credit balance is too low to access the Anthropic API.", error_type="invalid_request_error")),
         ("openai", "gpt", Fail(429, "You exceeded your current quota.", code="insufficient_quota", error_type="insufficient_quota")),
+        (
+            "google",
+            "gemini",
+            Fail(429, "You exceeded your current quota.", details=[quota_failure("GenerateRequestsPerDayPerProjectPerModel-FreeTier")]),
+        ),
+        (
+            "google",
+            "gemini",
+            Fail(400, "Please enable billing on your project in Google AI Studio.", status_name="FAILED_PRECONDITION"),
+        ),
     ],
 )
 def test_account_errors_stop_the_run_at_once(harness, provider, model, failure):
@@ -409,3 +419,52 @@ def test_ctrl_c_marks_pairs_as_interrupted_not_fatal(harness, caplog):
 
     interrupted_errors()
     assert not [r for r in caplog.records if r.levelname == "ERROR"]  # the event loop shut down cleanly
+
+
+def test_a_per_minute_gemini_quota_is_retried(harness):
+    per_minute = Fail(
+        429,
+        "You exceeded your current quota, please check your plan and billing details.",
+        details=[quota_failure("GenerateRequestsPerMinutePerProjectPerModel-FreeTier")],
+    )
+    calls = []
+
+    def plan(question, turn, enabled):
+        calls.append(turn)
+        return per_minute if len(calls) == 1 else standard_plan("gemini")(question, turn, enabled)
+
+    harness.servers["google"].plan = plan
+    run_id = harness.run(["gemini"])
+
+    assert harness.sleeps == [2]
+    assert len(read_jsonl(run_dir(run_id) / "answers.jsonl")) == 3
+
+
+def test_an_openai_refusal_is_a_step_and_still_an_answer(harness):
+    refusal = "I can't help with that request."
+    harness.servers["openai"].plan = lambda question, turn, enabled: Final(refusal, refusal=True)
+
+    run_id = harness.run(["gpt"])
+
+    answers = read_jsonl(run_dir(run_id) / "answers.jsonl")
+    assert [(a["final_answer"], a["explanation"]) for a in answers] == [(refusal, refusal)] * 3
+    steps = read_jsonl(run_dir(run_id) / "transcripts.jsonl")[0]["steps"]
+    assert steps == [
+        {"type": "assistant", "text": refusal},
+        {"type": "error", "message": "model stopped: refusal"},
+    ]
+    assert read_jsonl(run_dir(run_id) / "errors.jsonl") == []
+
+
+def test_an_interrupted_run_names_its_id(harness):
+    def claude(question, turn, enabled):
+        raise KeyboardInterrupt
+
+    harness.servers["anthropic"].plan = claude
+
+    with pytest.raises(RunInterrupted) as raised:
+        harness.run(["claude"])
+
+    assert isinstance(raised.value, KeyboardInterrupt)
+    assert raised.value.run_id == "2026-12-17"
+    assert str(raised.value) == "Run 2026-12-17 interrupted"

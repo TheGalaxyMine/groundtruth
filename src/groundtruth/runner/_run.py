@@ -12,7 +12,7 @@ import anyio
 from . import _config
 from ._agent import converse
 from ._config import credential_names, load_models, read_prompt, resolve_credentials, select_models, sha256_hex
-from ._errors import FATAL, ProviderError, RunError, ToolServerError, TraceMismatch
+from ._errors import FATAL, ProviderError, RunError, RunInterrupted, ToolServerError, TraceMismatch
 from ._files import allocate_run, append_jsonl, write_atomic, write_json
 from ._inputs import read_bank, read_check_report
 from ._limits import limits
@@ -307,12 +307,12 @@ def execute(models: Sequence[str], questions: Path, *, max_workers: int = 1, dep
         error = leaf(raised)
         if isinstance(error, Exception):
             raise RunError(run_id, redact(_describe(error))) from raised
-        if error is not raised:
-            raise error from None  # a lone KeyboardInterrupt wrapped by the task group
+        if isinstance(error, KeyboardInterrupt):
+            raise RunInterrupted(run_id) from None  # Ctrl-C, possibly wrapped by the task group
         raise
     if state.interrupted:
         _finish(directory, manifest, state, False, deps.now())
-        raise KeyboardInterrupt
+        raise RunInterrupted(run_id)
 
     complete = state.fatal is None and not state.failures and state.answered == state.total
     _finish(directory, manifest, state, complete, deps.now())

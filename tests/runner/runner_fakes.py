@@ -53,6 +53,7 @@ class Tools:
 class Final:
     text: str
     stop: str | None = None  # an abnormal stop reason in the provider's own words
+    refusal: bool = False  # OpenAI: send the text as a refusal content part
 
 
 @dataclass
@@ -63,6 +64,8 @@ class Fail:
     code: str | None = None  # OpenAI error code
     error_type: str | None = None  # Anthropic or OpenAI error type
     reason: str | None = None  # Google ErrorInfo reason
+    status_name: str | None = None  # Google status, derived from the HTTP status if omitted
+    details: list | None = None  # Google error details, such as a QuotaFailure
 
 
 def reply(answer: str, explanation: str) -> str:
@@ -218,7 +221,11 @@ class OpenAIServer(ModelServer):
                     "id": f"msg_{turn}",
                     "role": "assistant",
                     "status": "completed",
-                    "content": [{"type": "output_text", "text": action.text, "annotations": []}],
+                    "content": [
+                        {"type": "refusal", "refusal": action.text}
+                        if getattr(action, "refusal", False)
+                        else {"type": "output_text", "text": action.text, "annotations": []}
+                    ],
                 }
             )
         if isinstance(action, Tools):
@@ -258,6 +265,17 @@ class OpenAIServer(ModelServer):
         )
 
 
+GOOGLE_STATUS = {400: "INVALID_ARGUMENT", 403: "PERMISSION_DENIED", 404: "NOT_FOUND", 429: "RESOURCE_EXHAUSTED"}
+
+
+def quota_failure(quota_id, metric="generativelanguage.googleapis.com/generate_content_free_tier_requests", value="15"):
+    """A Gemini QuotaFailure detail as the API sends it."""
+    return {
+        "@type": "type.googleapis.com/google.rpc.QuotaFailure",
+        "violations": [{"quotaMetric": metric, "quotaId": quota_id, "quotaValue": value}],
+    }
+
+
 class GoogleServer(ModelServer):
     provider = "google"
 
@@ -273,12 +291,13 @@ class GoogleServer(ModelServer):
                     "error": {
                         "code": action.status,
                         "message": action.message,
-                        "status": "INVALID_ARGUMENT" if action.status == 400 else "UNAVAILABLE",
-                        "details": [
-                            {"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": action.reason, "domain": "googleapis.com"}
-                        ]
-                        if action.reason
-                        else [],
+                        "status": action.status_name or GOOGLE_STATUS.get(action.status, "UNAVAILABLE"),
+                        "details": (action.details or [])
+                        + (
+                            [{"@type": "type.googleapis.com/google.rpc.ErrorInfo", "reason": action.reason, "domain": "googleapis.com"}]
+                            if action.reason
+                            else []
+                        ),
                     }
                 },
                 action.retry_after,

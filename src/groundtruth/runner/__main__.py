@@ -4,7 +4,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from ._errors import RunError
+from ._errors import RunError, RunInterrupted
 from ._run import run
 
 DEFAULT_BANK = Path("questions/generated/questions.jsonl")
@@ -24,6 +24,12 @@ def main(argv: list[str] | None = None) -> int:
     models = [part.strip() for value in args.models for part in value.split(",") if part.strip()]
     try:
         run_id = run(models, args.questions, max_workers=args.max_workers)
+    except RunInterrupted as error:
+        print(f"groundtruth.runner: {error}", file=sys.stderr)
+        return 130  # the shell's code for a SIGINT exit
+    except KeyboardInterrupt:
+        print("groundtruth.runner: interrupted before a run started", file=sys.stderr)
+        return 130
     except RunError as error:
         print(f"groundtruth.runner: {error}", file=sys.stderr)
         return 1

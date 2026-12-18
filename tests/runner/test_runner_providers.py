@@ -24,6 +24,7 @@ from runner_fakes import (
     OpenAIServer,
     Tools,
     client_factories,
+    quota_failure,
     reply,
 )
 from google import genai
@@ -204,6 +205,54 @@ ACCOUNT_BODIES = [
         id="anthropic-bad-request",
     ),
     pytest.param("google", Fail(400, "Request contains an invalid argument.", reason="BAD_REQUEST"), "failed", id="google-bad-argument"),
+    # Google quota and billing: a daily or zero quota and disabled billing stop the run.
+    pytest.param(
+        "google",
+        Fail(
+            429,
+            "You exceeded your current quota, please check your plan and billing details.",
+            details=[quota_failure("GenerateRequestsPerDayPerProjectPerModel-FreeTier", value="50")],
+        ),
+        "fatal",
+        id="google-daily-quota",
+    ),
+    pytest.param(
+        "google",
+        Fail(429, "Quota exceeded for metric: generativelanguage.googleapis.com/generate_content_free_tier_requests, limit: 0, model: gemini-3.5-pro"),
+        "fatal",
+        id="google-zero-quota",
+    ),
+    pytest.param(
+        "google",
+        Fail(
+            400,
+            "Gemini API free tier is not available in your country. Please enable billing on your project in Google AI Studio.",
+            status_name="FAILED_PRECONDITION",
+        ),
+        "fatal",
+        id="google-billing-disabled",
+    ),
+    # The per-minute limit says "quota" and "billing" too, yet clears within a minute.
+    pytest.param(
+        "google",
+        Fail(
+            429,
+            "You exceeded your current quota, please check your plan and billing details.",
+            details=[
+                quota_failure("GenerateRequestsPerMinutePerProjectPerModel-FreeTier"),
+                {"@type": "type.googleapis.com/google.rpc.RetryInfo", "retryDelay": "34s"},
+            ],
+        ),
+        "transient",
+        id="google-per-minute-quota",
+    ),
+    pytest.param("google", Fail(429, "Resource has been exhausted (e.g. check quota)."), "transient", id="google-resource-exhausted"),
+    pytest.param(
+        "google",
+        Fail(400, "User location is not supported for the API use.", status_name="FAILED_PRECONDITION"),
+        "failed",
+        id="google-precondition-without-billing",
+    ),
 ]
 
 
@@ -247,6 +296,20 @@ def test_abnormal_stops_are_reported(provider, stop, reason):
 
     assert turn.stop == reason
     assert turn.retry is False
+
+
+def test_an_openai_refusal_part_is_a_stop():
+    refusal = "I can't help with that request."
+    _, chat = conversation("openai", lambda q, t, e: Final(refusal, refusal=True))
+
+    turn = chat.request(tools_enabled=True)
+
+    assert (turn.text, turn.stop) == (refusal, "refusal")
+
+
+def test_an_openai_refusal_in_an_incomplete_response_reports_both():
+    _, chat = conversation("openai", lambda q, t, e: Final("I can't", stop="content_filter", refusal=True))
+    assert chat.request(tools_enabled=True).stop == "refusal; incomplete: content_filter"
 
 
 @pytest.mark.parametrize("provider", list(SERVERS))

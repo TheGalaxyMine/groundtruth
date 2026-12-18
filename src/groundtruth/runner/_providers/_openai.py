@@ -61,6 +61,7 @@ class OpenAIConversation:
             raise ProviderError(f"openai response failed: {response.error}", TRANSIENT)
 
         texts, calls = [], []
+        refused = False
         for item in response.output:
             # Send every output item back, reasoning included, in the next request.
             self.items.append(item.model_dump(mode="json", by_alias=True, exclude_unset=True, exclude_none=True))
@@ -68,17 +69,20 @@ class OpenAIConversation:
                 for part in item.content:
                     if part.type == "output_text" and part.text:
                         texts.append(part.text)
-                    elif part.type == "refusal" and part.refusal:
-                        texts.append(part.refusal)
+                    elif part.type == "refusal":
+                        refused = True
+                        if part.refusal:
+                            texts.append(part.refusal)
             elif item.type == "function_call":
                 calls.append(ToolCall(item.call_id, item.name, parse_arguments(item.arguments)))
         usage = response.usage
-        stop = None
+        reasons = ["refusal"] if refused else []
         if response.status == "incomplete":
             details = response.incomplete_details
-            stop = f"incomplete: {getattr(details, 'reason', None) or 'unknown reason'}"
+            reasons.append(f"incomplete: {getattr(details, 'reason', None) or 'unknown reason'}")
         elif response.status not in (None, "completed"):
-            stop = str(response.status)
+            reasons.append(str(response.status))
+        stop = "; ".join(reasons) or None
         return Turn(
             text="\n".join(texts),
             tool_calls=tuple(calls),

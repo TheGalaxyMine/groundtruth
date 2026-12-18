@@ -5,7 +5,14 @@
 `transcripts.jsonl`, `errors.jsonl` and the server's `tool_calls.jsonl`.
 """
 
-from ._errors import DataCheckError, MissingCredentialsError, ModelUnavailableError, RunError, UnknownModelError
+from ._errors import (
+    DataCheckError,
+    MissingCredentialsError,
+    ModelUnavailableError,
+    RunError,
+    RunInterrupted,
+    UnknownModelError,
+)
 from ._limits import limits
 from ._run import run
 
@@ -14,6 +21,7 @@ __all__ = [
     "MissingCredentialsError",
     "ModelUnavailableError",
     "RunError",
+    "RunInterrupted",
     "UnknownModelError",
     "limits",
     "run",

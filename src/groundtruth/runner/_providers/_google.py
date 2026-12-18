@@ -1,10 +1,13 @@
 """Gemini through the google-genai SDK with manual function calling."""
 
+import json
+import re
+
 from google import genai
 from google.genai import errors
 from google.genai import types
 
-from .._errors import TRANSIENT, ProviderError
+from .._errors import FATAL, TRANSIENT, ProviderError
 from .._limits import MAX_OUTPUT_TOKENS, PROVIDER_TIMEOUT_SECONDS
 from ._base import ToolCall, ToolResult, Turn, classify, count, parse_arguments, retry_after
 
@@ -21,6 +24,26 @@ def _name(value: object) -> str | None:
     """An SDK enum's wire name, or the raw value the SDK did not recognise."""
     value = getattr(value, "value", value)
     return None if value is None else str(value)
+
+
+# RESOURCE_EXHAUSTED covers both the per-minute rate limit, which clears on its
+# own, and spent daily, monthly or zero quotas, which no retry fixes. Both
+# messages mention "quota" and "billing", so look for the quota's window.
+_LONG_QUOTA = re.compile(
+    r"per ?day|per_day|daily|per ?month|per_month|monthly|spend(ing)? cap"
+    r'|limit: 0\b|"quotavalue": "0"'
+)
+
+
+def _kind(error: errors.APIError) -> str:
+    """Google account problems are fatal; anything else is classified as usual."""
+    status = (error.status or "").upper()
+    text = " ".join([error.message or "", json.dumps(error.details, default=str)]).lower()
+    if (status == "RESOURCE_EXHAUSTED" or error.code == 429) and _LONG_QUOTA.search(text):
+        return FATAL
+    if status == "FAILED_PRECONDITION" and "billing" in text:
+        return FATAL
+    return classify(error.code or 0, error.message, error.status, error.details)
 
 
 def make_client(record: dict, api_key: str | None) -> genai.Client:
@@ -75,7 +98,7 @@ class GoogleConversation:
             headers = getattr(getattr(error, "response", None), "headers", None)
             raise ProviderError(
                 f"google HTTP {error.code}: {error.message or error.status}",
-                classify(error.code or 0, error.message, error.status, error.details),
+                _kind(error),
                 retry_after(headers),
             ) from error
         except Exception as error:

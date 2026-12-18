@@ -1,11 +1,15 @@
 """`python -m groundtruth.runner --models claude [--questions PATH]` prints the run ID."""
 
+import os
+import signal
 import subprocess
 import sys
+import threading
+
 
 import pytest
 from runner_fixtures import ROOT
-from runner_fakes import Fail, read_jsonl, run_dir
+from runner_fakes import Fail, Final, read_jsonl, run_dir
 
 from groundtruth.runner import __main__ as cli
 from groundtruth.runner import _run
@@ -58,8 +62,76 @@ def test_help_runs_as_a_module():
         cwd=ROOT,
         capture_output=True,
         text=True,
-        env={"PATH": "/usr/bin:/bin", "PYTHONPATH": str(ROOT / "src")},
+        env={"PATH": "/usr/bin:/bin", "PYTHONPATH": str(ROOT / "src"), "PYTHONDONTWRITEBYTECODE": "1"},
         timeout=60,
     )
     assert result.returncode == 0, result.stderr
     assert "--models" in result.stdout and "--questions" in result.stdout
+
+
+def test_ctrl_c_exits_130_naming_the_run(wired, capsys):
+    release = threading.Event()
+
+    def claude(question, turn, enabled):
+        os.kill(os.getpid(), signal.SIGINT)  # what Ctrl-C delivers
+        release.wait(5)
+        return Final("late")
+
+    wired.servers["anthropic"].plan = claude
+    try:
+        code = cli.main(["--models", "claude", "--questions", str(wired.bank)])
+    finally:
+        release.set()
+
+    assert code == 130
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert captured.err == "groundtruth.runner: Run 2026-12-17 interrupted\n"
+
+
+def test_a_keyboard_interrupt_inside_a_question_exits_130(wired, capsys):
+    def claude(question, turn, enabled):
+        raise KeyboardInterrupt
+
+    wired.servers["anthropic"].plan = claude
+
+    assert cli.main(["--models", "claude", "--questions", str(wired.bank)]) == 130
+    assert capsys.readouterr().err == "groundtruth.runner: Run 2026-12-17 interrupted\n"
+
+
+def test_ctrl_c_before_a_run_starts_exits_130(wired, capsys, monkeypatch):
+    def interrupted(path):
+        raise KeyboardInterrupt
+
+    monkeypatch.setattr(_run, "read_bank", interrupted)
+
+    assert cli.main(["--models", "claude", "--questions", str(wired.bank)]) == 130
+    captured = capsys.readouterr()
+    assert captured.out == "" and captured.err == "groundtruth.runner: interrupted before a run started\n"
+    assert not (wired.bank.parent.parent / "results").exists()
+
+
+def test_ctrl_c_in_a_real_process_prints_no_traceback(tmp_path):
+    # A real SIGINT in a separate process, delivered during the first setup step,
+    # must end with a one-line message and exit 130 rather than a traceback.
+    script = (
+        "import os, signal, sys, threading\n"
+        "from groundtruth.runner import __main__ as cli\n"
+        "from groundtruth.runner import _run\n"
+        "def slow(*args, **kwargs):\n"
+        "    os.kill(os.getpid(), signal.SIGINT)\n"
+        "    threading.Event().wait(5)\n"
+        "_run.load_models = slow\n"
+        "sys.exit(cli.main(['--models', 'claude']))\n"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=tmp_path,
+        capture_output=True,
+        text=True,
+        env={"PATH": "/usr/bin:/bin", "PYTHONPATH": str(ROOT / "src"), "PYTHONDONTWRITEBYTECODE": "1"},
+        timeout=60,
+    )
+    assert result.returncode == 130
+    assert result.stdout == ""
+    assert result.stderr == "groundtruth.runner: interrupted before a run started\n"

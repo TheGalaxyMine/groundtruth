@@ -29,6 +29,14 @@ class RunError(RuntimeError):
         self.run_id = run_id
 
 
+class RunInterrupted(KeyboardInterrupt):
+    """Ctrl-C stopped a started run; it is saved as incomplete."""
+
+    def __init__(self, run_id: str):
+        super().__init__(f"Run {run_id} interrupted")
+        self.run_id = run_id
+
+
 class ProviderError(Exception):
     """A model request failed; `kind` decides whether to retry, skip or stop."""
 
