@@ -46,3 +46,4 @@
 - 2026-12-17 — Stop a run on billing, quota and invalid-key errors identified from the provider's error body, because some providers report them with retryable or per-request status codes.
 - 2026-12-18 — Ask once more, in plain words, when the tools-disabled final request returns no text, because Gemini kept requesting a tool call on 3 of 30 live questions and left empty answers.
 - 2026-12-18 — Recover the `final_answer` field from malformed reply JSON, because a live Gemini reply with one unquoted key turned a correct 10.00% into a miss.
+- 2026-12-18 — Make `gemini-flash` (`gemini-3.8-flash`) the first judge, ahead of Claude and GPT, because live runs use the owner's paid Gemini key and the grader takes the first judge distinct from the respondent without skipping missing keys. Gemini Flash judging Gemini Flash-Lite is a different model from the same family; on the 30 hand-written answers it agreed with an independent Claude labeler 30 of 30 times.

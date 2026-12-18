@@ -25,6 +25,15 @@ models:
     input_usd_per_million: 0.30
     output_usd_per_million: 2.50
 
+  # https://aistudio.google.com/docs/pricing (checked 2026-12-18). These rates hold
+  # through 2026-12-31; from 2027-01-01 they are $1.50 input and $7.50 output.
+  - id: gemini-flash
+    provider: google
+    model: gemini-3.8-flash
+    api_key_env: GEMINI_API_KEY
+    input_usd_per_million: 0.75
+    output_usd_per_million: 3.75
+
   # https://ollama.com/library/qwen3:8b
   - id: ollama
     provider: ollama
@@ -34,5 +43,6 @@ models:
     input_usd_per_million: 0
     output_usd_per_million: 0
 
-# Use the first judge distinct from the model being evaluated.
-judge_models: [claude, gpt]
+# Use the first judge distinct from the model being evaluated. Gemini Flash judges
+# by default because live runs use the owner's Gemini key; Claude judges Gemini Flash.
+judge_models: [gemini-flash, claude, gpt]
