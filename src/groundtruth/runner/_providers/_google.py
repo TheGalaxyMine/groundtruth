@@ -152,6 +152,16 @@ class GoogleConversation:
         ]
         self.contents.append(types.Content(role="user", parts=parts))
 
+    def add_user_text(self, text: str) -> None:
+        last = self.contents[-1]
+        if last.role != "user":
+            self.contents.append(types.Content(role="user", parts=[types.Part(text=text)]))
+            return
+        # Keep roles alternating: the text joins the function-response turn after its
+        # responses, so every call in the model turn before it, which keeps its thought
+        # signature, is still answered.
+        self.contents[-1] = types.Content(role="user", parts=[*(last.parts or []), types.Part(text=text)])
+
 
 class GoogleProvider:
     def __init__(self, record: dict, client):

@@ -98,6 +98,16 @@ class AnthropicConversation:
             }
         )
 
+    def add_user_text(self, text: str) -> None:
+        last = self.messages[-1]
+        if last["role"] != "user":
+            self.messages.append({"role": "user", "content": text})
+            return
+        # Roles must alternate; text may follow tool_result blocks in the same user turn.
+        content = last["content"]
+        blocks = [{"type": "text", "text": content}] if isinstance(content, str) else list(content)
+        self.messages[-1] = {"role": "user", "content": [*blocks, {"type": "text", "text": text}]}
+
 
 class AnthropicProvider:
     def __init__(self, record: dict, client):

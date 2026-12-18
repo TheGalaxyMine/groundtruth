@@ -14,6 +14,9 @@ LIMIT_MESSAGE = (
     f"Not run: the limit of {MAX_TOOL_CALLS} tool calls for this question is reached."
     " Give your final answer now."
 )
+# Sent once when the tools-disabled final request still brings no text, as some
+# models answer with a function call despite tools being disabled.
+FINAL_REMINDER = "You have used your tool budget. Do not call any tools. Reply now with only the final JSON object."
 
 
 @dataclass
@@ -53,7 +56,7 @@ async def converse(
     tokens_in = tokens_out = requested = 0
     versions: list[str] = []
     tools_enabled = True
-    retried = False
+    retried = reminded = False
     started = clock()
     while True:
         turn = await _request(conversation, tools_enabled, steps, sleep, redact)
@@ -77,6 +80,14 @@ async def converse(
                 steps.append(
                     {"type": "error", "message": f"Ignored {len(turn.tool_calls)} tool call(s) requested with tools disabled"}
                 )
+            if not tools_enabled and not turn.text.strip() and not reminded:
+                # Answer the ignored calls so the history stays valid, then ask once in plain words.
+                if turn.tool_calls:
+                    conversation.add_tool_results([ToolResult(call, LIMIT_MESSAGE, True) for call in turn.tool_calls])
+                conversation.add_user_text(FINAL_REMINDER)
+                steps.append({"type": "error", "message": "final reply missing; asked once more"})
+                reminded = True
+                continue
             return Outcome(turn.text, tokens_in, tokens_out, clock() - started, versions)
 
         results, skipped = [], 0
