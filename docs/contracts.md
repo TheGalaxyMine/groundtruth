@@ -20,6 +20,7 @@ Import from `groundtruth.<component>`. Each named record below is a dictionary w
 | `testbank` | `build_testbank() -> Path` | Build and return the path to `questions/generated/questions.jsonl`. |
 | `runner` | `run(models: Sequence[str], questions: Path) -> str` | Take model IDs and a bank path, write the run files and return `run_id`. |
 | `grader` | `grade(run_id: str) -> Path` | Grade the run against its saved bank and return the path to `graded.jsonl`. |
+| `grader` | `compare_hand_labels(run_id: str) -> Path` | Compare the owner's hand labels with the graded run and return the path to `agreement.json`. |
 | `reporting` | `export(run_id: str) -> Path` | Store graded answers, refresh exports and the scoreboard, and return `results/exports/`. |
 | `reporting` | `alert_if_drop(run_id: str) -> bool` | Compare with the previous completed run. Return true if a drop alert was sent. |
 
@@ -160,7 +161,7 @@ A scalar key is `{value: number, tolerance: number}`. A table key is `{columns: 
 
 ## Runs and answers
 
-`results/runs/<date>/` is one run directory. Use the UTC date `YYYY-MM-DD` as `run_id` and directory name. Append `-02`, `-03` and so on for further runs that day. Never overwrite a prior run. Save the exact `questions.jsonl` and `checks.json` used for this run. Keep `run.json` with `run_id`, `started_at` (UTC), `dataset`, `dataset_version`, `prompt_version`, `metrics_version` (content hash of the catalog) and `models` (selected model records with their resolved versions when available).
+`results/runs/<date>/` is one run directory. Use the UTC date `YYYY-MM-DD` as `run_id` and directory name. Append `-02`, `-03` and so on for further runs that day. Never overwrite a prior run. Save the exact `questions.jsonl`, `checks.json` and `prompt.md` used for this run. Keep `run.json` with `run_id`, `started_at` (UTC), `dataset`, `dataset_version`, `prompt_version`, `metrics_version`, `models` (selected model records with their resolved versions when available), `status` (`running`, `complete` or `incomplete`), `completed_at` (UTC or null), `questions_sha256` and `limits` (the budgets below). `prompt_version`, `metrics_version` and `questions_sha256` are lowercase SHA-256 hex digests of the bytes of `config/prompt.md`, `config/metrics.yaml` and the saved bank. `run` may take a keyword-only `max_workers` that defaults to 1.
 
 `answers.jsonl` contains exactly one answer for each `(run_id, question_id, model_id)`. Reference IDs must resolve within the run. Usage numbers below illustrate the format.
 
@@ -187,9 +188,17 @@ A scalar key is `{value: number, tolerance: number}`. A table key is `{columns: 
 - `tool_calls`, `tokens_in` and `tokens_out` are nonnegative integers. `seconds` is elapsed wall time and `cost_usd` is the unrounded estimate, both nonnegative numbers.
 - A missing provider response is an incomplete run. Preserve its trace and surface the error. Do not score it as a decline or invent a failure label.
 
+[config/prompt.md](../config/prompt.md) holds the common instructions. Send its text unchanged as the system instructions and the question `text` as the only user content. It asks the model to end with one JSON object, `{"final_answer": str, "explanation": str}`. Parse the last JSON object in the final reply, allowing a code fence. When no valid object holds both strings, store the full final text in both fields. Store empty strings when the model gave no final text. These are completed answers, not provider errors.
+
+Run each question and model in a fresh `python -m groundtruth.mcp_server` process with the client name `groundtruth-runner`, the project root as working directory, the three session variables set and every provider credential removed. Allow 20 model-requested tool calls per question, then request the final answer once with tools disabled. Retry a busy `run_query` error up to three times, two seconds apart, before returning it to the model. Each attempt is logged and counted in `tool_calls`. Retry rate limits, server errors and network timeouts with exponential backoff, up to five attempts.
+
+A provider failure after retries leaves that pair without an answer. Append `{run_id, question_id, model_id, error, failed_at}` to `errors.jsonl`, finish the remaining pairs, set `status` to `incomplete` and raise an error naming the run. Stop at once for authentication or permission errors, an unknown provider model or a missing credential.
+
+`transcripts.jsonl` holds one record per attempted pair, `{run_id, question_id, model_id, steps}`. Each step is an object whose `type` is `assistant` with `text`, `tool_call` with `tool`, `input`, `status` (`ok` or `error`), `output` (cut to 20,000 characters) and `truncated`, or `error` with `message`. Exclude hidden reasoning, credentials and private bank fields. The MCP log records only inputs, so the judge reads the tool outputs the agent saw from this file.
+
 ## Graded results
 
-`results/runs/<date>/graded.jsonl` contains the original answer fields plus the fields below, one row per answer with the same key. Look up the expected answer by `question_id` in the run's saved bank.
+`results/runs/<date>/graded.jsonl` contains the original answer fields plus the fields below, one row per answer with the same key. Look up the expected answer by `question_id` in the run's saved bank. Grade only a run whose `status` is `complete`, whose saved bank matches `questions_sha256` and whose answers cover every saved question for every run model exactly once.
 
 ```json
 {
@@ -235,6 +244,8 @@ Normalize explicit percentages to fractions and parse currency in dollars. Accep
 | Should have declined | Gave an answer to an unanswerable question | Agent instructions |
 | Unclear definition | The wording genuinely allows competing definitions | Metric definitions |
 | Bad data | The correct calculation on damaged rows explains the miss | Data pipeline |
+
+For the judge-agreement check, the owner writes `results/runs/<run_id>/hand_labels.jsonl` with `question_id`, `model_id`, `is_correct`, `failure_label` (null exactly when correct) and `notes`. `compare_hand_labels` writes `agreement.json` in the same directory with the labeled count, agreement on correctness and on labels, and every disagreement with both verdicts and the grader's evidence. Gate 3 labels the answers to the 30 hand-written questions for one model.
 
 ## Reporting and nightly runs
 

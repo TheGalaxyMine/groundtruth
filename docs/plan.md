@@ -42,8 +42,8 @@ Apply this checklist to **each branch** in the wave. Failed checks or unresolved
 
 ## Wave 3 — Run and grade
 
-- [ ] [05 Runner](specs/05-runner.md) · `feat/runner` · Run one model over the full bank and log answers, queries, time, tokens and cost.
-- [ ] [06 Grader](specs/06-grader.md) · `feat/grader` · Score answers and explanations, assign one label per miss and compare with 30 owner hand labels.
+- [ ] [05 Runner](specs/05-runner.md) · `feat/runner` · Run one model over the full bank and log answers, queries, time, tokens and cost. Started on 2026-12-17 from `6a62f4d`.
+- [ ] [06 Grader](specs/06-grader.md) · `feat/grader` · Score answers and explanations, assign one label per miss and compare with 30 owner hand labels. Started on 2026-12-17 from `6a62f4d`.
 - [ ] Gate 3 · Produce an end-to-end accuracy score and resolve any disagreement with the owner's 30 hand checks. Complete the review checklist for both branches.
 - [ ] With the merged runner and grader, change one factor at a time and compare before-and-after scores on the same bank.
 - [ ] Run three or four models with the same data, questions, tools and instructions. Save their versions and costs for the scoreboard.
