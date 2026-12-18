@@ -230,7 +230,7 @@ A provider failure after retries leaves that pair without an answer. Append `{ru
 | `value_found` | Normalized number, table object with `columns` and `rows`, or null for a decline or unparseable value. |
 | `judge_id`, `judge_score` | Judge model ID and integer explanation score from 0 through 4 under the [fixed rubric](specs/06-grader.md#fixed-explanation-rubric). A supported explanation scores at least 3. |
 | `failure_label` | Null exactly when correct. Every miss has exactly one of the eight case-sensitive strings below. |
-| `grader_notes` | String with the evidence for a miss, empty when no note is needed. |
+| `grader_notes` | String with the evidence for a miss. On a correct row it holds the judge's reason. |
 
 Normalize explicit percentages to fractions and parse currency in dollars. Accept a numeric answer when `abs(found - expected) <= tolerance`. Compare table shape, column order and row order before checking each cell. Apply tolerance only to numeric cells and compare all others exactly. Never treat a missing number as evidence of a decline.
 
@@ -244,6 +244,8 @@ Normalize explicit percentages to fractions and parse currency in dollars. Accep
 | Should have declined | Gave an answer to an unanswerable question | Agent instructions |
 | Unclear definition | The wording genuinely allows competing definitions | Metric definitions |
 | Bad data | The correct calculation on damaged rows explains the miss | Data pipeline |
+
+Offer `Unclear definition` only for questions tagged `vague`, because every other question states its definition. A reply to an unanswerable question that does not decline, including silence, is `Should have declined`. A matching value or expected decline whose explanation scores below 3 is `Unsupported claim`. Offer `Bad data` only when the run's saved checks failed on a table the metric reads, the failing IDs fall within the question's scope, the transcript shows the reported value came from one of the agent's own query results, and the judge chooses it. Compare table column names after trimming and ignoring case. Refuse a run with a non-empty `errors.jsonl`. When the current catalog's hash differs from `metrics_version`, leave the shared definition out of the judge request and say so in the notes. A judge reply outside the requested schema or permitted labels stops grading. `grade` may take keyword-only `judge`, a replacement judge for tests, and `workers`, the number of concurrent judge calls.
 
 For the judge-agreement check, the owner writes `results/runs/<run_id>/hand_labels.jsonl` with `question_id`, `model_id`, `is_correct`, `failure_label` (null exactly when correct) and `notes`. `compare_hand_labels` writes `agreement.json` in the same directory with the labeled count, agreement on correctness and on labels, and every disagreement with both verdicts and the grader's evidence. Gate 3 labels the answers to the 30 hand-written questions for one model.
 

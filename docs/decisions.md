@@ -35,3 +35,7 @@
 - 2026-12-17 — Save each pair's tool outputs in `transcripts.jsonl` because the MCP log records only inputs, and the judge needs the results the agent saw to check its explanation.
 - 2026-12-17 — Remove provider credentials from the MCP server's environment because the server never needs them.
 - 2026-12-17 — Default the owner's Gate 3 hand labels to the answers for the 30 hand-written questions, which cover the multi-step, vague and unanswerable cases.
+- 2026-12-17 — Offer the judge `Unclear definition` only for questions tagged `vague`, because every other question states its definition and the grader must tell ambiguous wording apart from ignoring an explicit one.
+- 2026-12-17 — Require transcript evidence for `Bad data`: the reported value must come from the agent's own query result on rows that failed a saved check within the question's scope. Without that evidence the miss stays an agent error.
+- 2026-12-17 — Keep the judge's reason in `grader_notes` on correct rows so the owner can check disputed correct verdicts at Gate 3.
+- 2026-12-17 — Ignore `results/runs/` because each run saves a copy of the bank with its answer keys. Reporting decides in Wave 4 what to publish from runs and exports.
