@@ -515,3 +515,30 @@ def test_strong_decline_records_its_figures():
     assert parsed.figures == (Decimal("12345.67"),)
     assert parse_final_answer("Cannot be determined").figures == ()
     assert parse_final_answer("Cannot be determined for November 2025 or PO-00001").figures == ()
+
+
+@pytest.mark.parametrize(
+    ("text", "key", "expected"),
+    [
+        ("9.68% (refunds after year end cannot be determined)", SCALAR, 0.0968),
+        ("Net revenue: $12,345.67 (insufficient data for December returns)",
+         {"value": 12345.67, "tolerance": 0.005}, 12345.67),
+    ],
+)
+def test_decline_phrase_as_a_caveat_is_graded_by_its_value(text, key, expected):
+    result = match_key(parse_final_answer(text), key)
+    assert result.matched, result.note
+    assert result.value_found == pytest.approx(expected)
+
+
+def test_decline_with_conflicting_values_on_an_answerable_question():
+    result = match_key(parse_final_answer("Cannot be determined; between 9% and 10%"), SCALAR)
+    assert not result.matched and result.value_found is None
+    assert "Conflicting" in result.note
+
+
+def test_decline_without_values_on_an_answerable_question():
+    for text in ("Cannot be determined", "Cannot be determined for March 2025 at W01", "Not available"):
+        result = match_key(parse_final_answer(text), SCALAR)
+        assert not result.matched
+        assert result.note == "Declined an answerable question."

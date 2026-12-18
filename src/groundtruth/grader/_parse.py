@@ -22,9 +22,12 @@ Parsing rules, applied in order:
    compute/estimate", "unable to determine/answer/calculate/compute/estimate",
    "not possible to determine", "not determinable/answerable/computable",
    "undeterminable", "unanswerable", "insufficient data/information" and "not
-   enough data/information". It is a decline even next to numbers. Those numbers
-   are kept as `figures`; on an unanswerable question the judge decides whether
-   they are context or an estimate of the requested value.
+   enough data/information". It is a decline even next to numbers, and those
+   numbers are kept as `figures`. Every decline to an unanswerable question goes
+   to the judge, which looks for an estimate of the requested value in the
+   answer and the explanation. On an answerable question, a decline phrase beside
+   numbers is a caveat: `match_key` grades the figures under rule 7, conflicts
+   included, and treats the reply as a decline only when it has no figures.
 5. A weak decline is text containing "not available", "unavailable", "no data"
    or "no record(s)" followed by "for" or "on", "not recorded", "not tracked",
    "does/do not (doesn't/don't) contain/include/record/track", "is/are not
@@ -295,6 +298,11 @@ def _candidates(text: str) -> ParsedAnswer:
     # value_found is a JSON number, so it must survive conversion to a finite float.
     if not all(isfinite(float(value)) for value in values):
         return _none("No numeric value: a number is out of range.")
+    return _from_values(values)
+
+
+def _from_values(values: list[Decimal] | tuple[Decimal, ...]) -> ParsedAnswer:
+    """One value when every candidate agrees; otherwise no value, and nothing is guessed."""
     if any(value != values[0] for value in values[1:]):
         listed = ", ".join(fmt(value) for value in values)
         return _none(f"Conflicting values in the final answer ({listed}); none was chosen.")
@@ -386,7 +394,10 @@ def match_key(parsed: ParsedAnswer, key: dict[str, Any]) -> Match:
     """Compare a parsed answer with an answerable question's key."""
     table_key = "columns" in key
     if parsed.kind == "decline":
-        return Match(False, None, "Declined an answerable question.")
+        if not parsed.figures:
+            return Match(False, None, "Declined an answerable question.")
+        # On an answerable question a decline phrase beside numbers is a caveat.
+        parsed = _from_values(parsed.figures)
     if parsed.kind == "none":
         return Match(False, None, parsed.note)
     if parsed.kind == "table":

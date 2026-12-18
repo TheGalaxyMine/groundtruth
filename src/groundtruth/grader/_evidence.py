@@ -3,23 +3,26 @@
 `Bad data` is offered to the judge only when all of these hold:
 
 1. The run's saved checks.json reports failed checks.
-2. The producing result exists: the agent's last successful, complete run_query
-   result (from transcripts.jsonl) that could have produced the reported value.
-   A scalar needs a one-row result and must equal, within the key's tolerance,
-   a numeric cell of that row. A table needs a result with the same number of
-   rows and columns and must equal its rows. No other output counts, so a
-   number that happens to appear in a listing proves nothing.
+2. The producing result exists: the last of the agent's successful, complete
+   run_query results (from transcripts.jsonl) that could have produced the
+   reported value and does hold it. For a scalar that is a one-row result with a
+   numeric cell equal to the value within the key's tolerance; for a table, a
+   result with the same number of rows and columns and equal rows. A later check
+   query such as SELECT COUNT(*) does not hide it. No other output counts, so a
+   number that happens to appear in a multi-row listing proves nothing.
 3. A failed check covers a table the question's calculation reads (the shared
    metric's SQL, or the agent's own SQL when there is no usable definition) and
    at least one offending ID is inside the question's scope. Every ID is in
    scope for an unrestricted question. Otherwise an ID is in scope when it is a
-   cell of the producing result, or when its key fields settle every filter.
-   Inventory, policy, product, warehouse and supplier IDs carry their fields.
-   Order-line and purchase-order IDs are looked up read-only in the CSVs of the
-   dataset that checks.json names, found through config/datasets.yaml with a
-   matching version. The fields are product, warehouse, supplier (the PO's own
-   for POs, the product's otherwise), category (the product's) and the month of
-   the date column the metric filters on.
+   cell of the producing result, or when its fields settle every filter.
+   Inventory, policy and product IDs carry their date, warehouse and product;
+   their category and supplier come from the product's row. Warehouse and
+   supplier IDs carry themselves. Order-line and purchase-order IDs are looked
+   up whole. All lookups read the CSVs of the dataset that checks.json names,
+   found through config/datasets.yaml with a matching version, without loading
+   them anywhere. The fields are product, warehouse, supplier (the PO's own for
+   POs, the product's otherwise), category (the product's) and the month of the
+   date column the metric filters on.
 
 The judge then decides whether the defect, rather than the agent's calculation,
 explains the difference from the clean key. When the gate fails, the note says why.
@@ -50,6 +53,8 @@ _ID_FIELDS = {
     "warehouses": ("warehouse",),
     "suppliers": ("supplier",),
 }
+# Filters that keyed IDs answer through their product's row.
+_PRODUCT_FIELDS = {"category", "supplier"}
 # Tables whose IDs are looked up, with their date columns; the first is the default.
 _LOOKUP_DATES = {
     "purchase_orders": ("received_date", "order_date", "expected_date"),
@@ -85,13 +90,15 @@ def query_results(steps: list[dict[str, Any]] | None) -> list[dict[str, Any]]:
     return results
 
 
-def _producing(value: Any, results: list[dict[str, Any]]) -> dict[str, Any] | None:
+def _producing(value: Any, results: list[dict[str, Any]], tolerance: float) -> dict[str, Any] | None:
+    """The last result that could have produced the value and holds it."""
     if isinstance(value, dict):
         shape = (len(value["rows"]), len(value["columns"]))
         fits = [r for r in results if (len(r["rows"]), len(r["columns"])) == shape]
     else:
         fits = [r for r in results if len(r["rows"]) == 1]
-    return fits[-1] if fits else None
+    matching = [r for r in fits if _traces(value, r, tolerance)]
+    return matching[-1] if matching else None
 
 
 def _is_number(cell: Any) -> bool:
@@ -139,56 +146,66 @@ def _read_csv(path: Path, key: str) -> dict[str, dict[str, str]]:
 
 
 class RowFields:
-    """Filter fields of order lines and purchase orders, read once from the run's dataset CSVs."""
+    """Filter fields read on demand, one CSV at a time, from the run's dataset directory."""
 
     def __init__(self, checks: dict[str, Any] | None):
         self._checks = checks or {}
-        self._rows: dict[str, dict[str, dict[str, str | None]]] | None = None
+        self._directory: Path | None = None
+        self._resolved = False
+        self._tables: dict[str, dict[str, dict[str, str]] | None] = {}
         self.problem = ""
 
-    def _load(self) -> None:
-        self._rows = {}
-        directory, self.problem = _dataset_directory(self._checks)
-        if directory is None:
-            return
-        try:
-            products = _read_csv(directory / "products.csv", "product_id")
-            orders = _read_csv(directory / "orders.csv", "order_id")
-            lines = _read_csv(directory / "order_lines.csv", "order_line_id")
-            purchases = _read_csv(directory / "purchase_orders.csv", "po_id")
-        except (OSError, KeyError, csv.Error, UnicodeDecodeError) as exc:
-            self.problem = f"the dataset CSVs cannot be read ({type(exc).__name__}: {exc})"
-            return
-        self._rows["purchase_orders"] = {
-            po: {
+    def _table(self, name: str, key: str) -> dict[str, dict[str, str]] | None:
+        if not self._resolved:
+            self._resolved = True
+            self._directory, self.problem = _dataset_directory(self._checks)
+        if self._directory is None:
+            return None
+        if name not in self._tables:
+            try:
+                self._tables[name] = _read_csv(self._directory / f"{name}.csv", key)
+            except (OSError, KeyError, csv.Error, UnicodeDecodeError) as exc:
+                self._tables[name] = None
+                self.problem = self.problem or f"{name}.csv cannot be read ({type(exc).__name__}: {exc})"
+        return self._tables[name]
+
+    def product(self, product_id: str | None) -> dict[str, str | None] | None:
+        """Category and supplier of a product, or None when products.csv is unreadable."""
+        products = self._table("products", "product_id")
+        if products is None:
+            return None
+        row = products.get(product_id or "") or {}
+        return {"category": row.get("category") or None, "supplier": row.get("supplier_id") or None}
+
+    def fields(self, table: str, identifier: str, date_column: str) -> dict[str, str | None] | None:
+        if table == "purchase_orders":
+            purchases = self._table("purchase_orders", "po_id")
+            row = purchases.get(identifier) if purchases else None
+            if row is None:
+                return None
+            product = self.product(row.get("product_id")) or {}
+            known = {
                 "product": row.get("product_id"),
                 "warehouse": row.get("warehouse_id"),
                 "supplier": row.get("supplier_id"),
-                "category": products.get(row.get("product_id"), {}).get("category"),
-                **{column: row.get(column) for column in _LOOKUP_DATES["purchase_orders"]},
+                "category": product.get("category"),
+                "month": (row.get(date_column) or "")[:7],
             }
-            for po, row in purchases.items()
-        }
-        self._rows["order_lines"] = {
-            line: {
+        else:
+            lines, orders = self._table("order_lines", "order_line_id"), self._table("orders", "order_id")
+            row = lines.get(identifier) if lines else None
+            if row is None or orders is None:
+                return None
+            order = orders.get(row.get("order_id") or "") or {}
+            product = self.product(row.get("product_id")) or {}
+            known = {
                 "product": row.get("product_id"),
-                "warehouse": orders.get(row.get("order_id"), {}).get("warehouse_id"),
-                "supplier": products.get(row.get("product_id"), {}).get("supplier_id"),
-                "category": products.get(row.get("product_id"), {}).get("category"),
-                "order_date": orders.get(row.get("order_id"), {}).get("order_date"),
+                "warehouse": order.get("warehouse_id"),
+                "supplier": product.get("supplier"),
+                "category": product.get("category"),
+                "month": (order.get(date_column) or "")[:7],
             }
-            for line, row in lines.items()
-        }
-
-    def fields(self, table: str, identifier: str, date_column: str) -> dict[str, str | None] | None:
-        if self._rows is None:
-            self._load()
-        row = self._rows.get(table, {}).get(identifier)
-        if row is None:
-            return None
-        known = {name: row.get(name) or None for name in ("product", "warehouse", "supplier", "category")}
-        known["month"] = (row.get(date_column) or "")[:7] or None
-        return known
+        return {name: value or None for name, value in known.items()}
 
 
 def _date_column(table: str, metric_sql: str | None) -> str:
@@ -210,7 +227,16 @@ def _in_scope(table: str, identifier: str, filters: dict[str, str], cells: set[s
         known = dict(zip(names, parts, strict=True)) if names and len(parts) == len(names) else None
         if known and "month" in known:
             known["month"] = known["month"][:7]
+        if known and "product" in known and _PRODUCT_FIELDS & set(filters):
+            known.update(rows.product(known["product"]) or {})
     return known is not None and all(known.get(k) == v for k, v in filters.items())
+
+
+def _needs_rows(table: str, filters: dict[str, str]) -> bool:
+    """Whether placing this table's IDs under these filters reads any CSV."""
+    if not filters:
+        return False
+    return table in _LOOKUP_DATES or ("product" in _ID_FIELDS.get(table, ()) and bool(_PRODUCT_FIELDS & set(filters)))
 
 
 @dataclass(frozen=True)
@@ -236,16 +262,17 @@ def bad_data_evidence(
     if not failed:
         return BadDataEvidence(False)
     scope_tables = tables_in([metric_sql] if metric_sql else queries_run)
+    tolerance = question["answer"]["tolerance"]
     producing = None
     if steps is not None and value_found is not None:
-        producing = _producing(value_found, query_results(steps))
+        producing = _producing(value_found, query_results(steps), tolerance)
     cells = {c for row in producing["rows"] for c in row if isinstance(c, str)} if producing else set()
     filters = question["filters"]
     in_scope, looked_up = [], False
     for check in failed:
         if check["table"] not in scope_tables:
             continue
-        looked_up = looked_up or (bool(filters) and check["table"] in _LOOKUP_DATES)
+        looked_up = looked_up or _needs_rows(check["table"], filters)
         ids = [i for i in check["ids"] if _in_scope(check["table"], i, filters, cells, rows, metric_sql)]
         if ids:
             in_scope.append((check, ids))
@@ -268,16 +295,16 @@ def bad_data_evidence(
         )
     if value_found is None:
         return BadDataEvidence(False, f"Bad data not used: {lead}, but the reply has no value to trace.")
-    if producing is None or not _traces(value_found, producing, question["answer"]["tolerance"]):
+    if producing is None:
         return BadDataEvidence(
             False,
-            f"Bad data not used: {lead}, but the reported value does not match the result of the "
-            "agent's last query that could have produced it (a one-row result for a value, the same "
-            "shape for a table).",
+            f"Bad data not used: {lead}, but the reported value does not match any complete result "
+            "of the agent's successful queries that could have produced it (a one-row result for a "
+            "value, the same shape for a table).",
         )
     shown = json.dumps(value_found) if isinstance(value_found, dict) else fmt(Decimal(repr(value_found)))
     return BadDataEvidence(
         True,
-        f"Bad data evidence: {lead}, and the reported value {shown} matches the result of the "
-        "agent's last query that could have produced it.",
+        f"Bad data evidence: {lead}, and the reported value {shown} matches the last result of the "
+        "agent's own queries that could have produced it.",
     )

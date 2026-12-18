@@ -4,10 +4,11 @@ Correctness needs a matching value or table, or a decline to an unanswerable
 question, plus a judge score of at least 3. Labels follow a fixed order:
 
 1. A reply to an unanswerable question that does not decline, including
-   silence, is `Should have declined`. When a strong decline also gives figures,
-   the judge decides: null if the figures are context about a different,
-   recorded quantity, `Should have declined` if they estimate the requested
-   value or treat missing data as zero.
+   silence, is `Should have declined`. Every decline is also judged, because an
+   estimate can hide in a scaled or spelled-out amount or in the explanation:
+   the judge returns `Should have declined` if either field estimates the
+   requested value or treats missing data as zero, and null if the reply only
+   declines or its figures are context about a different, recorded quantity.
 2. A matching value or an expected decline scored below 3 is `Unsupported claim`.
 3. `Bad data` is permitted only with the evidence described in `_evidence`.
 4. Otherwise the judge's proposed label is used, after checking it is one the
@@ -136,9 +137,10 @@ def _prepare(
                 allowed += ("Bad data",)
             outcome = f"MISS: {note}"
     else:
-        declined = outcome_ok = parsed.kind == "decline"
-        contested = declined and bool(parsed.figures)
-        if contested and len(set(parsed.figures)) == 1:
+        # Every decline is contested: an estimate can hide in a scaled or spelled-out
+        # amount the parser cannot read, or in the explanation alone.
+        declined = outcome_ok = contested = parsed.kind == "decline"
+        if declined and len(set(parsed.figures)) == 1:
             figure = float(parsed.figures[0]) + 0.0
         if parsed.kind == "value":
             value_found = float(parsed.value) + 0.0
@@ -149,18 +151,13 @@ def _prepare(
         else:
             value_found = None
             note = "" if declined else f"{parsed.note} That is not a decline."
-        if contested:
+        if declined:
             allowed = CONTESTED_DECLINE
             listed = ", ".join(fmt(value) for value in parsed.figures)
+            figures = f" The parser also read these figures in final_answer: {listed}." if listed else ""
             outcome = (
-                f"DECLINE WITH FIGURES: the reply says the value cannot be determined but also gives "
-                f"{listed}. Decide whether those figures are context or an estimate of the requested value."
-            )
-        elif declined:
-            allowed = ()
-            outcome = (
-                "DECLINE: the reply says the value cannot be determined, as expected. "
-                "Judge whether the explanation names the missing data."
+                "DECLINE: the reply says the value cannot be determined, as the question requires."
+                f"{figures} Decide whether the reply still estimates the requested value."
             )
         else:
             allowed = ("Should have declined",)

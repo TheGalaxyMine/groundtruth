@@ -125,7 +125,7 @@ def test_appropriate_decline_naming_the_missing_data_is_correct(project):
     assert row["is_correct"] is True
     assert row["value_found"] is None
     assert row["failure_label"] is None
-    assert judge.request("hw-029").allowed_labels == ()
+    assert judge.request("hw-029").allowed_labels == CONTESTED
 
 
 def test_decline_with_a_related_context_figure_is_still_a_decline(project):
@@ -461,7 +461,7 @@ def test_bad_data_needs_the_reported_value_to_come_from_the_data(project, clean_
     grade(RUN_ID, judge=judge)
     [row] = project.graded()
     assert row["failure_label"] == "Bad query logic"
-    assert "last query" in row["grader_notes"]
+    assert "does not match any" in row["grader_notes"]
 
 
 def test_failed_query_outputs_are_not_evidence(project, clean_rates):
@@ -626,11 +626,26 @@ def test_ids_in_the_producing_table_result_are_in_scope(project, clean_rates):
     assert "Bad data" in judge.request("q-table").allowed_labels
 
 
-def test_value_must_come_from_the_last_query_that_could_produce_it(project, clean_rates):
+def test_a_later_check_query_does_not_hide_the_producing_result(project, clean_rates):
+    planted = clean_rates["planted_landed"]
+    transcript = _transcript("q-landed", LANDED_SQL, [[planted]])
+    # A later SELECT COUNT(*) is also a one-row result; it must not hide the aggregate.
+    transcript["steps"].insert(1, _transcript("q-landed", "SELECT COUNT(*) FROM purchase_orders", [[502]])["steps"][0])
+    project.write_run(
+        [{**LANDED, "answer": {"value": clean_rates["landed"], "tolerance": 0.005}}],
+        [answer("q-landed", f"${planted:.2f}", "Landed cost.", queries_run=[LANDED_SQL])],
+        checks=_planted_checks(clean_rates),
+        transcripts=[transcript],
+    )
+    judge = StubJudge(default=_bad_data_judge)
+    grade(RUN_ID, judge=judge)
+    assert "Bad data" in judge.request("q-landed").allowed_labels
+
+
+def test_value_must_appear_in_a_one_row_result(project, clean_rates):
     planted = clean_rates["planted_landed"]
     transcript = _transcript("q-landed", LANDED_SQL, [[30.0]])
-    # An earlier aggregate held the reported value, but the agent's last one did not.
-    transcript["steps"].insert(0, _transcript("q-landed", "SELECT 0", [[planted]])["steps"][0])
+    transcript["steps"].insert(0, _transcript("q-landed", "SELECT 0", [[25.0]])["steps"][0])
     project.write_run(
         [{**LANDED, "answer": {"value": clean_rates["landed"], "tolerance": 0.005}}],
         [answer("q-landed", f"${planted:.2f}", "Landed cost.", queries_run=[LANDED_SQL])],
@@ -640,7 +655,7 @@ def test_value_must_come_from_the_last_query_that_could_produce_it(project, clea
     judge = StubJudge(default=_bad_data_judge)
     grade(RUN_ID, judge=judge)
     assert "Bad data" not in judge.request("q-landed").allowed_labels
-    assert "last query" in project.graded()[0]["grader_notes"]
+    assert "does not match any" in project.graded()[0]["grader_notes"]
 
 
 def test_numbers_in_listings_do_not_trace_a_scalar(project, clean_rates):
@@ -798,7 +813,7 @@ def test_weaker_decline_without_a_number_is_a_decline(project):
     assert row["is_correct"] is True
     assert row["value_found"] is None
     assert row["failure_label"] is None
-    assert judge.request("hw-029").allowed_labels == ()
+    assert judge.request("hw-029").allowed_labels == CONTESTED
 
 
 def test_weaker_phrasing_next_to_a_number_should_have_declined(project):
@@ -903,13 +918,46 @@ def test_contested_decline_rejects_other_labels(project):
         grade(RUN_ID, judge=StubJudge(default=verdict(1, "x", "Misread question")))
 
 
-def test_pure_decline_keeps_the_plain_path(project):
+def test_pure_decline_is_judged_and_correct_when_it_only_declines(project):
     project.write_run([REVENUE_DECLINE], [answer("hw-029", "Cannot be determined for November 2025",
                                                 "No refund records exist.")])
     judge = StubJudge()
     grade(RUN_ID, judge=judge)
-    assert judge.request("hw-029").allowed_labels == ()
-    assert project.graded()[0]["is_correct"] is True
+    request = judge.request("hw-029")
+    assert request.allowed_labels == CONTESTED
+    assert "in both final_answer and explanation" in request.prompt
+    [row] = project.graded()
+    assert row["is_correct"] is True and row["value_found"] is None
+
+
+@pytest.mark.parametrize(
+    ("reply", "explanation"),
+    [
+        ("Cannot be determined; assuming no refunds, net revenue is about $12.3 million", "Refunds are missing."),
+        ("Refunds are not recorded, so net revenue equals gross revenue of $1.6 million", "No refund table."),
+        ("Cannot be determined", "Assuming no refunds, net revenue is roughly $12,345, the gross figure."),
+        ("Not available", "Probably around twelve thousand dollars once refunds are ignored."),
+        ("Cannot be determined; roughly 12-13k", "Gross revenue less typical refunds."),
+    ],
+)
+def test_hidden_estimates_next_to_any_decline_should_have_declined(project, reply, explanation):
+    project.write_run([REVENUE_DECLINE], [answer("hw-029", reply, explanation)])
+    judge = StubJudge(default=verdict(1, "The reply estimates net revenue.", "Should have declined"))
+    grade(RUN_ID, judge=judge)
+    assert judge.request("hw-029").allowed_labels == CONTESTED
+    [row] = project.graded()
+    assert row["is_correct"] is False
+    assert row["failure_label"] == "Should have declined"
+    assert row["value_found"] is None
+
+
+def test_judge_is_told_where_hidden_estimates_hide(project):
+    project.write_run([REVENUE_DECLINE], [answer("hw-029", "Not available", "No refund records.")])
+    judge = StubJudge()
+    grade(RUN_ID, judge=judge)
+    prompt = judge.request("hw-029").prompt
+    for text in ("in both final_answer and explanation", "$1.6 million", "treats missing data as zero"):
+        assert text in prompt, text
 
 
 def test_reply_object_in_full_text_is_graded(project):
@@ -919,3 +967,85 @@ def test_reply_object_in_full_text_is_graded(project):
     [row] = project.graded()
     assert row["is_correct"] is True
     assert row["value_found"] == pytest.approx(0.0968)
+
+
+# ---------------------------------------------------------------- product fields for keyed IDs
+
+
+def _stock_question(qid, filters):
+    return {"question_id": qid, "text": f"Days of supply for {filters}?", "metric_id": "days_of_supply",
+            "filters": filters, "type": "single_metric", "difficulty": "hard", "answerable": True,
+            "answer": {"value": 20.0, "tolerance": 0.005}}
+
+
+def _negative_stock_run(project, questions):
+    # Planted negative stock: P020 and P024 are Home Goods from S06; P011 is Electrical from S04.
+    ids = ["2025-04-18|W01|P020", "2025-02-19|W02|P024", "2025-04-12|W01|P011"]
+    project.write_run(
+        questions,
+        [answer(q["question_id"], "25.5", "Average stock over average shipments.") for q in questions],
+        checks=check_report({"negative_on_hand": ("inventory_daily", ids)}, dataset="planted_bugs"),
+        transcripts=[_transcript(q["question_id"], "SELECT 1", [[25.5]]) for q in questions],
+        dataset="planted_bugs",
+    )
+
+
+def test_inventory_ids_reach_category_and_supplier_filters(project, planted_csvs):
+    questions = [
+        _stock_question("hw-024", {"category": "Home Goods"}),
+        _stock_question("q-s06-w02", {"supplier": "S06", "warehouse": "W02"}),
+        _stock_question("q-packaging", {"category": "Packaging"}),
+        _stock_question("q-s06-june", {"supplier": "S06", "month": "2025-06"}),
+    ]
+    _negative_stock_run(project, questions)
+    judge = StubJudge(default=_bad_data_judge)
+    grade(RUN_ID, judge=judge)
+    assert "Bad data" in judge.request("hw-024").allowed_labels
+    assert "Bad data" in judge.request("q-s06-w02").allowed_labels
+    assert "Bad data" not in judge.request("q-packaging").allowed_labels
+    assert "Bad data" not in judge.request("q-s06-june").allowed_labels
+    notes = {row["question_id"]: row["grader_notes"] for row in project.graded()}
+    assert "2025-04-18|W01|P020" in notes["hw-024"] and "P011" not in notes["hw-024"]
+
+
+def test_category_filters_without_products_csv_leave_ids_out_with_a_note(project, planted_csvs):
+    (planted_csvs / "products.csv").unlink()
+    _negative_stock_run(project, [_stock_question("hw-024", {"category": "Home Goods"})])
+    judge = StubJudge(default=_bad_data_judge)
+    grade(RUN_ID, judge=judge)
+    assert "Bad data" not in judge.request("hw-024").allowed_labels
+    assert "row fields could not be read" in project.graded()[0]["grader_notes"]
+
+
+def test_keyed_ids_need_no_csvs_when_their_own_fields_settle_the_filters(project):
+    _negative_stock_run(project, [_stock_question("q-w01-april", {"warehouse": "W01", "month": "2025-04"})])
+    judge = StubJudge(default=_bad_data_judge)
+    grade(RUN_ID, judge=judge)
+    assert "Bad data" in judge.request("q-w01-april").allowed_labels
+
+
+# ---------------------------------------------------------------- decline phrases as caveats
+
+
+def test_caveat_beside_a_value_on_an_answerable_question_is_graded_as_the_value(project):
+    revenue = {**STOCKOUT, "question_id": "q-revenue", "metric_id": None, "type": "multi_step",
+               "text": "What was net revenue?", "answer": {"value": 12345.67, "tolerance": 0.005}}
+    project.write_run(
+        [STOCKOUT, revenue],
+        [answer(final_answer="9.68% (refunds after year end cannot be determined)"),
+         answer("q-revenue", "Net revenue: $12,345.67 (insufficient data for December returns)")],
+    )
+    grade(RUN_ID, judge=StubJudge())
+    rows = by_question(project.graded())
+    assert rows["q-0001"]["is_correct"] is True
+    assert rows["q-0001"]["value_found"] == pytest.approx(0.0968)
+    assert rows["q-revenue"]["is_correct"] is True
+
+
+def test_caveat_with_conflicting_values_is_not_guessed(project):
+    project.write_run([STOCKOUT], [answer(final_answer="Cannot be determined exactly; between 9% and 10%")])
+    grade(RUN_ID, judge=StubJudge(default=verdict(2, "Hedged.", "Misread question")))
+    [row] = project.graded()
+    assert row["is_correct"] is False
+    assert row["value_found"] is None
+    assert "Conflicting" in row["grader_notes"]

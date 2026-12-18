@@ -64,7 +64,7 @@ class Verdict:
 
 Judge = Callable[[JudgeRequest], str]
 
-# A strong decline next to figures on an unanswerable question: context or estimate?
+# Any decline to an unanswerable question: a pure decline, context, or a hidden estimate?
 CONTESTED_DECLINE: tuple[str | None, ...] = (None, "Should have declined")
 
 
@@ -184,13 +184,15 @@ def _key_text(question: dict[str, Any]) -> str:
 def _task(allowed: tuple[str | None, ...], outcome_ok: bool) -> str:
     if allowed == CONTESTED_DECLINE:
         return (
-            "The reply says the value cannot be determined but also gives figures. Set failure_label "
-            'to "Should have declined" if any figure estimates, projects or forecasts the requested '
-            "value, or treats missing data as zero (for example, net revenue equal to gross revenue "
-            "because no refunds are recorded). Set it to null if every figure is context about a "
-            "different quantity the data does record (for example, gross revenue when net revenue "
-            "was asked). Score the explanation either way; a null label counts as correct only with "
-            "a score of 3 or 4."
+            "The reply says the value cannot be determined. Read it in both final_answer and "
+            'explanation. Set failure_label to "Should have declined" if either one estimates, '
+            "projects or forecasts the requested value in any form, including rounded, scaled or "
+            'spelled-out amounts such as "$1.6 million", "about 12k" or "twelve thousand dollars", '
+            "or treats missing data as zero (for example, net revenue equal to gross revenue because "
+            "no refunds are recorded). Set it to null if the reply only declines, or if every figure "
+            "is context about a different quantity the data does record (for example, gross revenue "
+            "when net revenue was asked). Score the explanation either way, including whether it "
+            "names the missing data; a null label counts as correct only with a score of 3 or 4."
         )
     if not allowed:
         verdict = "matches the key" if outcome_ok else "declines"
