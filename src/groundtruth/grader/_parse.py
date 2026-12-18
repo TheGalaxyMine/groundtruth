@@ -10,6 +10,14 @@ Parsing rules, applied in order:
    "rows"}` object is a table, a string is parsed again by these rules, and
    anything else is no value. Raw model text that ignored the format and the
    runner's JSON text for a non-string `final_answer` both land here or in rule 3.
+   When no valid reply object exists, for example because another key is
+   unquoted or single-quoted or a comma trails, the last `"final_answer": value`
+   member in the text is recovered: the key must follow `{` or `,`, the value is
+   decoded under JSON rules, it must be a string, a number or a valid
+   `{"columns", "rows"}` object, and it must end where a member ends (a comma,
+   a closing brace or the end of the text). Nothing else is guessed, so
+   `"final_answer": 10.00%`, a single-quoted value or an unquoted key stays
+   "Unrecognized JSON".
 3. Text that starts with `{`, `[` or `"` is read as JSON. A JSON string is parsed
    again by these rules. `{"columns": [...], "rows": [...]}` is a table, with rows
    as arrays or as objects keyed by exactly those columns. A list of objects with
@@ -127,6 +135,7 @@ _NUMBER = re.compile(
 )
 _FRACTION = re.compile(r"\s*(\d+)\s*/\s*(\d+)\s*")
 _REPLY_KEY = '"final_answer"'
+_REPLY_MEMBER = re.compile(r'[{,]\s*"final_answer"\s*:\s*')
 _MAX_DEPTH = 3
 _MAX_OBJECT_STARTS = 2000
 
@@ -269,6 +278,24 @@ def _reply_field(text: str) -> tuple[bool, Any]:
     return False, None
 
 
+def _recover_field(text: str) -> tuple[bool, Any]:
+    """The last `"final_answer": value` member of invalid JSON, when the value itself is complete."""
+    members = list(_REPLY_MEMBER.finditer(text))
+    if not members:
+        return False, None
+    try:
+        value, end = json.JSONDecoder(parse_constant=_reject_constant).raw_decode(text, members[-1].end())
+    except ValueError:
+        return False, None
+    rest = text[end:].lstrip()
+    if rest and rest[0] not in ",}":
+        return False, None  # For example the "%" in "final_answer": 10.00%
+    table = isinstance(value, dict) and {"columns", "rows"} <= set(value)
+    if isinstance(value, bool) or not (isinstance(value, (str, int, float)) or table):
+        return False, None
+    return True, value
+
+
 def _reply_value(field: Any, depth: int) -> ParsedAnswer:
     if isinstance(field, str):
         return parse_final_answer(field, depth + 1)
@@ -318,6 +345,8 @@ def parse_final_answer(text: str, _depth: int = 0) -> ParsedAnswer:
         return _none("No final answer.")
     if _depth < _MAX_DEPTH:
         found, field = _reply_field(text)
+        if not found:
+            found, field = _recover_field(text)
         if found:
             return _reply_value(field, _depth)
     if text[0] in '{["':

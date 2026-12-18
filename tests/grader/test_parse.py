@@ -542,3 +542,70 @@ def test_decline_without_values_on_an_answerable_question():
         result = match_key(parse_final_answer(text), SCALAR)
         assert not result.matched
         assert result.note == "Declined an answerable question."
+
+
+# ---------------------------------------------------------------- malformed reply objects
+
+HW003 = (
+    '{"final_answer": "10.00%", "explanation": "Using the stockout rate metric ... is 10.00% (or 0.1000).", '
+    'dock: "inventory_daily, products, suppliers, warehouses"}'
+)
+TENTH = {"value": 0.1, "tolerance": 0.0001}
+
+
+def test_hw003_reply_with_an_unquoted_key_is_recovered():
+    parsed = parse_final_answer(HW003)
+    assert parsed.kind == "value"
+    assert parsed.value == Decimal("0.1")
+    assert match_key(parsed, TENTH).matched
+
+
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        ('{"final_answer": "9.68%", "explanation": "3 of 31 days",}', "0.0968"),
+        ("{\"final_answer\": 0.0968, 'explanation': \"3 of 31 days\"}", "0.0968"),
+        ('{"final_answer": "9.68\\u0025", note: 1}', "0.0968"),
+        ('{"final_answer":"9.68%",\n  "explanation": "x", }', "0.0968"),
+        ('Answer:\n```json\n{"final_answer": "9.68%", "explanation": "x",}\n```', "0.0968"),
+        ('{"final_answer": "50%", note: 1}\n{"final_answer": "9.68%", note: 2}', "0.0968"),
+        ('{"explanation": "x", "final_answer": 0.0968}, trailing junk', "0.0968"),
+        ('{"final_answer": "Cannot be determined", bad: true}', None),
+    ],
+)
+def test_final_answer_field_is_recovered_from_invalid_json(text, expected):
+    parsed = parse_final_answer(text)
+    if expected is None:
+        assert parsed.kind == "decline"
+    else:
+        assert parsed.kind == "value", parsed
+        assert parsed.value == Decimal(expected)
+
+
+def test_table_field_is_recovered_when_the_table_itself_is_valid():
+    text = '{"final_answer": ' + TABLE_JSON + ', explanation: "lowest month per warehouse"}'
+    parsed = parse_final_answer(text)
+    assert parsed.kind == "table"
+    assert match_key(parsed, TABLE_KEY).matched
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"final_answer": 10.00%, "explanation": "x"}',
+        '{final_answer: "10.00%"}',
+        "{\"final_answer\": '10.00%', \"explanation\": \"x\"}",
+        '{"final_answer": "10.00%" "explanation": "x"}',
+        '{"final_answer": "9.68%", note: 1}\n{"final_answer": 10.00%}',
+        '{"explanation": "I wrote \\"final_answer\\": \\"50%\\"", oops: 1}',
+        '{"final_answer": {"value": 0.1}, note: 1}',
+        '{"final_answer": {"columns": ["a"], "rows": [[1]], note: 1}',
+        '{"final_answer": null, note: 1}',
+        '{"final_answer": [0.1], note: 1}',
+        '{"final_answer": , note: 1}',
+    ],
+)
+def test_unrecoverable_reply_objects_stay_unrecognized(text):
+    parsed = parse_final_answer(text)
+    assert parsed.kind == "none"
+    assert parsed.note == "Unrecognized JSON in the final answer."
