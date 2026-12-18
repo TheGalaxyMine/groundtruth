@@ -28,3 +28,19 @@
 - 2026-12-17 — Require DuckDB 2.x because the MCP server's post-bind plan check reads the 2.x `EXPLAIN (FORMAT JSON)` layout. On 1.5.6 it fails closed and rejects ordinary queries, while the data and metric layers pass on both versions.
 - 2026-12-17 — Refuse `run_query` with a busy error while two queries that ignored cancellation are still stopping. The runner should treat that error as retryable, because those queries can outlive the 10-second timeout and exceed the 1 GB memory limit.
 - 2026-12-17 — Ignore the check report, the generated bank and the standalone MCP call log because they are local runtime outputs and the bank holds the private answer key. Reporting decides in Wave 4 whether run folders and exports are committed.
+- 2026-12-17 — Keep the agent instructions in `config/prompt.md` and version them by content hash, so an instruction change appears as a new prompt version in the same way a catalog change does.
+- 2026-12-17 — Ask every model to finish with one JSON object holding separate answer and explanation strings. Keep the full final text in both fields when a model ignores the format, so the grader still sees everything the model said.
+- 2026-12-17 — Cap each question at 20 model-requested tool calls, then ask once for the answer without tools, so a looping agent still ends with a gradable answer.
+- 2026-12-17 — Record failed provider pairs in `errors.jsonl` and mark the run incomplete instead of writing placeholder answers, so outages never count as declines or misses.
+- 2026-12-17 — Save each pair's tool outputs in `transcripts.jsonl` because the MCP log records only inputs, and the judge needs the results the agent saw to check its explanation.
+- 2026-12-17 — Remove provider credentials from the MCP server's environment because the server never needs them.
+- 2026-12-17 — Default the owner's Gate 3 hand labels to the answers for the 30 hand-written questions, which cover the multi-step, vague and unanswerable cases.
+- 2026-12-17 — Offer the judge `Unclear definition` only for questions tagged `vague`, because every other question states its definition and the grader must tell ambiguous wording apart from ignoring an explicit one.
+- 2026-12-17 — Require transcript evidence for `Bad data`: the reported value must come from the agent's own query result on rows that failed a saved check within the question's scope. Without that evidence the miss stays an agent error.
+- 2026-12-17 — Keep the judge's reason in `grader_notes` on correct rows so the owner can check disputed correct verdicts at Gate 3.
+- 2026-12-17 — Ignore `results/runs/` because each run saves a copy of the bank with its answer keys. Reporting decides in Wave 4 what to publish from runs and exports.
+- 2026-12-17 — Use the OpenAI Responses API with `store=False` and encrypted reasoning so reasoning carries across tool turns without keeping state on OpenAI's side or exposing it in transcripts.
+- 2026-12-17 — Let the runner apply every retry itself, with SDK retries off, so each attempt appears in the transcript and the limits saved with the run describe what happened.
+- 2026-12-17 — Store a non-string `final_answer` or `explanation` as its JSON text, and have the grader read reply objects nested in a raw reply, so a model that returns a number or table object instead of a string is graded on its answer.
+- 2026-12-17 — Let the judge check every decline on an unanswerable question for an estimate of the missing value, because the decline rule depends on that difference and estimates can appear in forms the parser does not read, such as "$1.6 million" or a sentence in the explanation.
+- 2026-12-17 — Stop a run on billing, quota and invalid-key errors identified from the provider's error body, because some providers report them with retryable or per-request status codes.

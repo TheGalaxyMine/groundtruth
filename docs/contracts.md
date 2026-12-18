@@ -20,6 +20,7 @@ Import from `groundtruth.<component>`. Each named record below is a dictionary w
 | `testbank` | `build_testbank() -> Path` | Build and return the path to `questions/generated/questions.jsonl`. |
 | `runner` | `run(models: Sequence[str], questions: Path) -> str` | Take model IDs and a bank path, write the run files and return `run_id`. |
 | `grader` | `grade(run_id: str) -> Path` | Grade the run against its saved bank and return the path to `graded.jsonl`. |
+| `grader` | `compare_hand_labels(run_id: str) -> Path` | Compare the owner's hand labels with the graded run and return the path to `agreement.json`. |
 | `reporting` | `export(run_id: str) -> Path` | Store graded answers, refresh exports and the scoreboard, and return `results/exports/`. |
 | `reporting` | `alert_if_drop(run_id: str) -> bool` | Compare with the previous completed run. Return true if a drop alert was sent. |
 
@@ -160,7 +161,7 @@ A scalar key is `{value: number, tolerance: number}`. A table key is `{columns: 
 
 ## Runs and answers
 
-`results/runs/<date>/` is one run directory. Use the UTC date `YYYY-MM-DD` as `run_id` and directory name. Append `-02`, `-03` and so on for further runs that day. Never overwrite a prior run. Save the exact `questions.jsonl` and `checks.json` used for this run. Keep `run.json` with `run_id`, `started_at` (UTC), `dataset`, `dataset_version`, `prompt_version`, `metrics_version` (content hash of the catalog) and `models` (selected model records with their resolved versions when available).
+`results/runs/<date>/` is one run directory. Use the UTC date `YYYY-MM-DD` as `run_id` and directory name. Append `-02`, `-03` and so on for further runs that day. Never overwrite a prior run. Save the exact `questions.jsonl`, `checks.json` and `prompt.md` used for this run. Keep `run.json` with `run_id`, `started_at` (UTC), `dataset`, `dataset_version`, `prompt_version`, `metrics_version`, `models` (selected model records with their resolved versions when available), `status` (`running`, `complete` or `incomplete`), `completed_at` (UTC or null), `questions_sha256` and `limits` (the budgets below). `prompt_version`, `metrics_version` and `questions_sha256` are lowercase SHA-256 hex digests of the bytes of `config/prompt.md`, `config/metrics.yaml` and the saved bank. `run` may take a keyword-only `max_workers` that defaults to 1.
 
 `answers.jsonl` contains exactly one answer for each `(run_id, question_id, model_id)`. Reference IDs must resolve within the run. Usage numbers below illustrate the format.
 
@@ -187,9 +188,19 @@ A scalar key is `{value: number, tolerance: number}`. A table key is `{columns: 
 - `tool_calls`, `tokens_in` and `tokens_out` are nonnegative integers. `seconds` is elapsed wall time and `cost_usd` is the unrounded estimate, both nonnegative numbers.
 - A missing provider response is an incomplete run. Preserve its trace and surface the error. Do not score it as a decline or invent a failure label.
 
+[config/prompt.md](../config/prompt.md) holds the common instructions. Send its text unchanged as the system instructions and the question `text` as the only user content. It asks the model to end with one JSON object, `{"final_answer": str, "explanation": str}`. Parse the last JSON object in the final reply that has a `final_answer` key, allowing a code fence. Store a field that holds a number, table object or other JSON value as its compact JSON text. When no such object exists, store the full final text in both fields. Store empty strings when the model gave no final text. These are completed answers, not provider errors. When a turn stops for any reason other than a normal end or a tool call, such as an output limit, a refusal or a malformed function call, add an `error` step naming the reason to the transcript.
+
+Run each question and model in a fresh `python -m groundtruth.mcp_server` process with the client name `groundtruth-runner`, the project root as working directory, the three session variables set and every provider credential removed. Allow 20 model-requested tool calls per question, then request the final answer once with tools disabled. Retry a busy `run_query` error up to three times, two seconds apart, before returning it to the model. Each attempt is logged and counted in `tool_calls`. Retry rate limits, server errors and network timeouts with exponential backoff, up to five attempts.
+
+Each `run.json` model record lists `resolved_versions`, the distinct versions the provider reported. `completed_at` stays null unless the run is complete. `limits` also records the per-request output cap, provider and tool timeouts, backoff and the Ollama context size, because they affect comparisons. The runner recognizes a busy refusal by the `Server busy` prefix of the MCP error, so that wording is part of this contract. `queries_run` includes busy retries because each attempt is in the trace. A tool call whose arguments are not a JSON object is never sent to the server. It counts toward the 20-call budget but not toward `tool_calls`. `seconds` runs from the first model request to the final reply. With more than one worker, answers follow completion order.
+
+A provider failure after retries leaves that pair without an answer. Append `{run_id, question_id, model_id, error, failed_at}` to `errors.jsonl`, finish the remaining pairs, set `status` to `incomplete` and raise an error naming the run. Stop at once for authentication, permission or billing errors, an unknown provider model, a missing credential, an MCP server that fails to start or lists unexpected tools, or an internal error. A non-retryable request error or a trace that disagrees with the transcript fails only that pair. Ctrl-C marks the run incomplete and raises `RunInterrupted`, a `KeyboardInterrupt` carrying the run ID. `python -m groundtruth.runner` exits 0 for a complete run, 1 for an incomplete run, 2 when it refuses to start and 130 when interrupted.
+
+`transcripts.jsonl` holds one record per attempted pair, `{run_id, question_id, model_id, steps}`. Each step is an object whose `type` is `assistant` with `text`, `tool_call` with `tool`, `input`, `status` (`ok` or `error`), `output` (cut to 20,000 characters) and `truncated`, or `error` with `message`. Exclude hidden reasoning, credentials and private bank fields. The MCP log records only inputs, so the judge reads the tool outputs the agent saw from this file.
+
 ## Graded results
 
-`results/runs/<date>/graded.jsonl` contains the original answer fields plus the fields below, one row per answer with the same key. Look up the expected answer by `question_id` in the run's saved bank.
+`results/runs/<date>/graded.jsonl` contains the original answer fields plus the fields below, one row per answer with the same key. Look up the expected answer by `question_id` in the run's saved bank. Grade only a run whose `status` is `complete`, whose saved bank matches `questions_sha256` and whose answers cover every saved question for every run model exactly once.
 
 ```json
 {
@@ -221,7 +232,7 @@ A scalar key is `{value: number, tolerance: number}`. A table key is `{columns: 
 | `value_found` | Normalized number, table object with `columns` and `rows`, or null for a decline or unparseable value. |
 | `judge_id`, `judge_score` | Judge model ID and integer explanation score from 0 through 4 under the [fixed rubric](specs/06-grader.md#fixed-explanation-rubric). A supported explanation scores at least 3. |
 | `failure_label` | Null exactly when correct. Every miss has exactly one of the eight case-sensitive strings below. |
-| `grader_notes` | String with the evidence for a miss, empty when no note is needed. |
+| `grader_notes` | String with the evidence for a miss. On a correct row it holds the judge's reason. |
 
 Normalize explicit percentages to fractions and parse currency in dollars. Accept a numeric answer when `abs(found - expected) <= tolerance`. Compare table shape, column order and row order before checking each cell. Apply tolerance only to numeric cells and compare all others exactly. Never treat a missing number as evidence of a decline.
 
@@ -235,6 +246,12 @@ Normalize explicit percentages to fractions and parse currency in dollars. Accep
 | Should have declined | Gave an answer to an unanswerable question | Agent instructions |
 | Unclear definition | The wording genuinely allows competing definitions | Metric definitions |
 | Bad data | The correct calculation on damaged rows explains the miss | Data pipeline |
+
+Offer `Unclear definition` only for questions tagged `vague`, because every other question states its definition. A reply to an unanswerable question that does not decline, including silence, is `Should have declined`. For every decline on an unanswerable question, the judge decides whether the final answer or explanation estimates the requested value or treats missing data as zero, which is also `Should have declined`. On an answerable question, a decline phrase used as a caveat next to a value does not hide that value. A matching value or expected decline whose explanation scores below 3 is `Unsupported claim`. Offer `Bad data` only when the run's saved checks failed on a table the metric reads, the failing IDs fall within the question's scope, the transcript shows the reported value came from one of the agent's own query results, and the judge chooses it. Compare table column names after trimming and ignoring case. Refuse a run with a non-empty `errors.jsonl`. When the current catalog's hash differs from `metrics_version`, leave the shared definition out of the judge request and say so in the notes. A judge reply outside the requested schema or permitted labels stops grading. `grade` may take keyword-only `judge`, a replacement judge for tests, and `workers`, the number of concurrent judge calls.
+
+For the judge-agreement check, the owner writes `results/runs/<run_id>/hand_labels.jsonl` with `question_id`, `model_id`, `is_correct`, `failure_label` (null exactly when correct) and `notes`. `compare_hand_labels` writes `agreement.json` in the same directory with the labeled count, agreement on correctness and on labels, and every disagreement with both verdicts and the grader's evidence. Gate 3 labels the answers to the 30 hand-written questions for one model.
+
+Known limits: token spend on a pair that later fails, or on requests still in flight after a fatal stop, is not recorded. Ollama's input count leaves out prompt tokens reused from its cache. The runner permits a failed check report whenever `planted_bugs` is the active dataset, so nightly runs must reload `raw` first.
 
 ## Reporting and nightly runs
 

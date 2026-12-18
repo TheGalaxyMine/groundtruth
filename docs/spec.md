@@ -223,6 +223,7 @@ groundtruth/
 ├── config/                      settings, not code
 │   ├── metrics.yaml             every metric defined once
 │   ├── models.yaml              which models to test and how
+│   ├── prompt.md                the instructions every agent gets
 │   └── datasets.yaml            which dataset to load and from where
 │
 ├── data/

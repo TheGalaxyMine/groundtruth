@@ -2,10 +2,11 @@
 data/groundtruth.duckdb
 data/*.duckdb.wal
 
-# Runtime outputs (see docs/contracts.md). The generated bank holds the private answer key.
+# Runtime outputs (see docs/contracts.md). The generated bank and every run's saved copy hold the private answer key.
 data/checks.json
 questions/generated/
 results/mcp_calls.jsonl
+results/runs/
 
 # Secrets: API keys live in .env, never in git
 .env

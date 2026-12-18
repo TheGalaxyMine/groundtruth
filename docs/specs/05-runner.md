@@ -8,9 +8,9 @@ Wave 3 · `feat/runner` · Start after Gate 2.
 
 ## Reads and writes
 
-- Read `config/models.yaml`, the supplied question bank, dataset metadata, `data/checks.json` and the metric catalog for its version hash. Read keys for selected hosted models only from the environment.
+- Read `config/models.yaml`, `config/prompt.md`, the supplied question bank, dataset metadata, `data/checks.json` and the metric catalog for its version hash. Read keys for selected hosted models only from the environment.
 - Send the same instructions and question text to each agent, with access to the four MCP tools. Keep filters, answerability, keys and judge information private. Use a fresh context per question and model.
-- Create `results/runs/<date>/` with `run.json`, `questions.jsonl`, `checks.json` and `answers.jsonl`. The MCP server writes `tool_calls.jsonl`. Supply the session identifiers and use the matching log entries to reconstruct call counts and SQL in order.
+- Create `results/runs/<date>/` with `run.json`, `questions.jsonl`, `checks.json`, `prompt.md`, `answers.jsonl` and `transcripts.jsonl`, plus `errors.jsonl` when a provider fails. The MCP server writes `tool_calls.jsonl`. Supply the session identifiers and use the matching log entries to reconstruct call counts and SQL in order. Follow the [run contract](../contracts.md#runs-and-answers) for the final reply format, limits and retries.
 
 ## Public interface
 

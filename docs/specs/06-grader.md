@@ -8,11 +8,11 @@ Wave 3 · `feat/grader` · Start after Gate 2.
 
 ## Reads and writes
 
-Read `config/models.yaml` and the selected run's `run.json`, `questions.jsonl`, `answers.jsonl`, `tool_calls.jsonl` and `checks.json`. The saved bank is authoritative even if the current CSVs or generated questions have changed. Write `results/runs/<date>/graded.jsonl` with one enriched record per original answer, preserving every answer field.
+Read `config/models.yaml` and the selected run's `run.json`, `questions.jsonl`, `answers.jsonl`, `transcripts.jsonl`, `tool_calls.jsonl` and `checks.json`. The saved bank is authoritative even if the current CSVs or generated questions have changed. Write `results/runs/<date>/graded.jsonl` with one enriched record per original answer, preserving every answer field.
 
 ## Public interface
 
-Expose `grade(run_id: str) -> Path` from `groundtruth.grader`. Validate the complete set of question and model pairs, compute the deterministic match, obtain the explanation grade and return the completed file path.
+Expose `grade(run_id: str) -> Path` from `groundtruth.grader`. Validate the complete set of question and model pairs, compute the deterministic match, obtain the explanation grade and return the completed file path. Also expose `compare_hand_labels(run_id: str) -> Path`, which writes `agreement.json` from the owner's `hand_labels.jsonl` as the [graded result contract](../contracts.md#graded-results) describes.
 
 ## Fixed explanation rubric
 

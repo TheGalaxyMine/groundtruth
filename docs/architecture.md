@@ -10,7 +10,7 @@ This file is the reference the agents build from. CLAUDE.md tells every agent to
 | config/metrics.yaml (metric definitions) | **Metric definitions**: turns YAML into SQL | metric SQL for the MCP server, tests and reports |
 | data/groundtruth.duckdb + metric SQL | **MCP server**: 4 read-only tools, every call logged | answers to AI agents (Claude, GPT, Gemini) |
 | metric SQL, data/groundtruth.duckdb + questions/handwritten.yaml | **Test bank**: builds questions and answers | questions/generated/ with the answer key |
-| questions/generated/ + config/models.yaml | **Runner**: asks every agent through MCP | results/runs/\<date>/: answers, queries, cost |
+| questions/generated/ + config/models.yaml + config/prompt.md | **Runner**: asks every agent through MCP | results/runs/\<date>/: answers, queries, cost |
 | results/runs/ + the answer key | **Grader**: scores, judges, labels | graded results, one row per answer |
 | graded results + check report | **Reporting**: builds tables, sends alerts | results/exports/ for Power BI + alerts |
 
