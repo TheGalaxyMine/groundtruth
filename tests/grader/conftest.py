@@ -3,14 +3,16 @@
 from shutil import copy2
 
 import pytest
-from grader_helpers import ROOT, Project
+from grader_helpers import ROOT, Project, write_models_config
 
 
 @pytest.fixture
 def project(tmp_path, monkeypatch):
     (tmp_path / "config").mkdir()
-    for name in ("models.yaml", "metrics.yaml", "datasets.yaml"):
+    # The real catalog and datasets, but a pinned models config (see grader_helpers).
+    for name in ("metrics.yaml", "datasets.yaml"):
         copy2(ROOT / "config" / name, tmp_path / "config" / name)
+    write_models_config(tmp_path)
     monkeypatch.chdir(tmp_path)
     # Credentials must never be needed offline.
     for name in ("ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY"):
