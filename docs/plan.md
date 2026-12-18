@@ -42,11 +42,13 @@ Apply this checklist to **each branch** in the wave. Failed checks or unresolved
 
 ## Wave 3 — Run and grade
 
-- [ ] [05 Runner](specs/05-runner.md) · `feat/runner` · [PR #8](https://github.com/TheGalaxyMine/groundtruth/pull/8) · Run one model over the full bank and log answers, queries, time, tokens and cost. 238 runner tests pass, and CI passes on both Python versions. A review found no blockers; its should-fix items and the re-review's nits are fixed. Awaiting the Gate 3 live run and the owner's merge.
-- [ ] [06 Grader](specs/06-grader.md) · `feat/grader` · [PR #9](https://github.com/TheGalaxyMine/groundtruth/pull/9) · Score answers and explanations, assign one label per miss and compare with 30 owner hand labels. 362 grader tests pass, and CI passes on both Python versions. Two review rounds found three blockers, all fixed. Awaiting the Gate 3 live run, the owner's hand labels and merge.
+- [x] [05 Runner](specs/05-runner.md) · [PR #8](https://github.com/TheGalaxyMine/groundtruth/pull/8) merged on 2026-12-18 after 238 runner tests passed on both Python versions. [PR #10](https://github.com/TheGalaxyMine/groundtruth/pull/10) asks once more when the final reply is empty.
+- [x] [06 Grader](specs/06-grader.md) · [PR #9](https://github.com/TheGalaxyMine/groundtruth/pull/9) merged on 2026-12-18 after 362 grader tests passed on both Python versions. [PR #11](https://github.com/TheGalaxyMine/groundtruth/pull/11) recovers the answer from malformed reply JSON.
 - [ ] Gate 3 · Produce an end-to-end accuracy score and resolve any disagreement with the owner's 30 hand checks. Complete the review checklist for both branches.
   - On 2026-12-18, the combined Wave 3 tree passed 960 tests on Python 3.11 and 3.12. Synthetic answers from three fake models to all 230 bank questions graded as expected, and a fake-model run through the real runner, MCP server and grader graded as expected on 22 questions.
-  - Still needed: a live run of one configured model over the full bank with API keys, live judge grading, and the owner's labels for the 30 hand-written questions.
+  - On 2026-12-18, with no paid API keys, `gemini` (`gemini-3.5-flash-lite`) answered the full bank on the free tier in run `2026-12-18-04`. The run took 27 minutes and 1,912 tool calls, with no errors or empty answers. At standard rates it would have cost $1.58. A scratch configuration judged it with `gemini-3.8-flash`, because `judge_models` on `main` needs Anthropic or OpenAI keys. The grader scored 217 of 230 correct (94.3%), with 200 of 206 single-metric, 11 of 14 multi-step, 3 of 4 vague and 3 of 6 unanswerable questions correct.
+  - The live trial found two defects that offline tests missed: empty final replies after the tool budget, and a malformed reply object that hid a correct answer. Both are fixed in #10 and #11.
+  - Still needed: the owner's labels for the 30 hand-written answers in run `2026-12-18-04`, and the agreement check against the grader.
 - [ ] With the merged runner and grader, change one factor at a time and compare before-and-after scores on the same bank.
 - [ ] Run three or four models with the same data, questions, tools and instructions. Save their versions and costs for the scoreboard.
 
