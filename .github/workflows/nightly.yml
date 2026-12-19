@@ -1,0 +1,81 @@
+name: Nightly
+
+# 09:00 UTC is about 3 AM in Chicago, so an alert is waiting the next morning.
+# The job loads and checks raw data, runs the configured models on the fixed bank,
+# grades, exports, compares and saves history on the results branch. The steps
+# live in Python (python -m groundtruth.reporting nightly) so they run offline in tests.
+on:
+  schedule:
+    - cron: "0 9 * * *"
+  workflow_dispatch:
+    inputs:
+      break_metric:
+        description: >-
+          Gate 4 demo: metric ID to break in this job's working copy only, after the bank
+          is fixed. Leave empty for a clean run, even when NIGHTLY_BREAK_METRIC is set.
+          The committed catalog never changes.
+        required: false
+        default: ""
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: nightly
+  cancel-in-progress: false
+
+jobs:
+  gate:
+    name: Check for the Gemini key
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    outputs:
+      enabled: ${{ steps.key.outputs.enabled }}
+    steps:
+      - name: Skip without GEMINI_API_KEY
+        id: key
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -z "$GEMINI_API_KEY" ]; then
+            echo "::notice::Nightly runs are off until the owner adds the GEMINI_API_KEY repository secret."
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  nightly:
+    name: Run, grade, export and compare
+    needs: gate
+    if: needs.gate.outputs.enabled == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 180
+    permissions:
+      contents: write
+      issues: write
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: pyproject.toml
+
+      - name: Install the project
+        run: python -m pip install .
+
+      - name: Nightly run
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GITHUB_TOKEN: ${{ github.token }}
+          # Empty on scheduled runs. A manual run uses only this input.
+          BREAK_METRIC: ${{ inputs.break_metric }}
+          # A scheduled next-morning demo: <metric_id>@<YYYY-MM-DD>, applied only on that UTC date.
+          # Python reads it with GITHUB_EVENT_NAME and warns on every run while it is set.
+          NIGHTLY_BREAK_METRIC: ${{ vars.NIGHTLY_BREAK_METRIC }}
+        run: python -m groundtruth.reporting nightly --break-metric="$BREAK_METRIC"
