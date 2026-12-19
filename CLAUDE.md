@@ -37,8 +37,12 @@ python -m groundtruth.mcp_server
 python -m groundtruth.runner --models claude
 python -m groundtruth.grader RUN_ID
 python -m groundtruth.grader --agreement RUN_ID
+python -m groundtruth.reporting export RUN_ID
+python -m groundtruth.reporting alert RUN_ID
+python -m groundtruth.reporting archive RUN_ID
+python -m groundtruth.reporting nightly --local
 ```
 
 The data command builds `data/groundtruth.duckdb` from the original CSVs, runs all checks and writes `data/checks.json`. Use `--dataset planted_bugs` only for an intentional quality experiment. It replaces the active dataset and should report failures. Rebuild `raw` before generating an answer key. The bank command writes `questions/generated/questions.jsonl`, which holds the private answer key. The MCP command serves the four read-only tools over stdio for an MCP client and logs each call to `results/mcp_calls.jsonl`.
 
-The runner asks each named model every bank question through the MCP server and prints the run ID. It reads API keys from the environment and refuses to start on a failed data check. The grader scores a run with the first configured judge other than the respondent, which needs its own key. `--agreement` compares the owner's `hand_labels.jsonl` with the graded run. Runner and grader commands call paid APIs. Tests never do.
+The runner asks each named model every bank question through the MCP server and prints the run ID. It reads API keys from the environment and refuses to start on a failed data check. The grader scores a run with the first configured judge other than the respondent, which needs its own key. `--agreement` compares the owner's `hand_labels.jsonl` with the graded run. `export` stores a graded run in `results/groundtruth.duckdb` and refreshes `results/exports/` and `results/scoreboard.csv`. `alert` compares the run with the previous clean baseline and alerts on a drop larger than the margin in `config/reporting.yaml`. `archive` writes the compressed archive of a complete, graded run for the results branch. `nightly --local` runs the whole nightly sequence on this machine. Runner, grader and nightly commands call paid APIs. Tests never do.
