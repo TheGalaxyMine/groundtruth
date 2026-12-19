@@ -57,3 +57,4 @@
 - 2026-12-19 — Make the scheduled regression variable one-shot (`<metric_id>@<date>`) and ignore it on manual runs, so a variable left set after the Gate 4 demo cannot turn every later night into an experiment.
 - 2026-12-19 — Compare accuracy only with a baseline on the same bank, so rebuilding the bank cannot raise a false alert or hide a real drop.
 - 2026-12-19 — Keep the scorecard measures in the results database, not a ninth CSV, because Power BI can compute them from `fact_answers`.
+- 2026-12-19 — Stop a nightly run before any model call when its exports would pass 90 MB, because a run refused at the 95 MB push limit would otherwise be paid for every night without being saved.
