@@ -52,3 +52,8 @@
 - 2026-12-18 — Keep nightly history on an orphan `nightly-results` branch so CI jobs share results without committing to `main`. The repository is private, so saved banks with answer keys stay private.
 - 2026-12-18 — Run only `gemini` nightly, and only once the owner adds `GEMINI_API_KEY` as a repository secret, because each night costs about $2-4 on the owner's paid key and the other models have no keys.
 - 2026-12-18 — Start Wave 4 before the Wave 3 factor experiments and model showdown, at the owner's request. Those runs need the owner's approval for their cost.
+- 2026-12-19 — Rebuild the results database each night from compressed run archives on `nightly-results` instead of versioning it, because a committed database copy would pass GitHub's 100 MB file limit within months and multiply the branch history.
+- 2026-12-19 — Let an incomplete nightly run be saved only marked `incomplete`, as evidence, and never as a baseline.
+- 2026-12-19 — Make the scheduled regression variable one-shot (`<metric_id>@<date>`) and ignore it on manual runs, so a variable left set after the Gate 4 demo cannot turn every later night into an experiment.
+- 2026-12-19 — Compare accuracy only with a baseline on the same bank, so rebuilding the bank cannot raise a false alert or hide a real drop.
+- 2026-12-19 — Keep the scorecard measures in the results database, not a ninth CSV, because Power BI can compute them from `fact_answers`.

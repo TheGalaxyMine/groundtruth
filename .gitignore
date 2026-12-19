@@ -7,6 +7,11 @@ data/checks.json
 questions/generated/
 results/mcp_calls.jsonl
 results/runs/
+results/bank/
+results/groundtruth.duckdb
+results/exports/
+results/scoreboard.csv
+results/alerts.jsonl
 
 # Secrets: API keys live in .env, never in git
 .env
