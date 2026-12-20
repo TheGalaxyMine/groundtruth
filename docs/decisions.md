@@ -58,3 +58,4 @@
 - 2026-12-19 — Compare accuracy only with a baseline on the same bank, so rebuilding the bank cannot raise a false alert or hide a real drop.
 - 2026-12-19 — Keep the scorecard measures in the results database, not a ninth CSV, because Power BI can compute them from `fact_answers`.
 - 2026-12-19 — Stop a nightly run before any model call when its exports would pass 90 MB, because a run refused at the 95 MB push limit would otherwise be paid for every night without being saved.
+- 2026-12-19 — Keep `config/prompt.md` unchanged after the decline-rule experiment, because one run per prompt showed no measurable change (217 of 230 both times, with 11 unrelated answers flipping). The rule stays on the local `lead/decline-rule-experiment` branch until repeat runs measure it.

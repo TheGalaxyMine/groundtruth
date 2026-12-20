@@ -2,13 +2,31 @@
 
 Every number below comes from files in this repository or from GitHub, checked on 2026-12-19 against `main` at `239290b`. Each answer names its source and a command that reproduces it. Run the commands from the repository root with the project environment active. Only the commands marked **paid** call a model API.
 
+## Headline numbers
+
+| Measure | Value | Details |
+|---|---|---|
+| Accuracy | **94.3%** (217 of 230 answers, run `2026-12-18-04`) | Question 3 |
+| Cost per correct answer | **$0.007** ($0.0073, answering only) | Question 3 |
+| Planted data errors caught | **137 of 137**, matched by ID | Below |
+
+The setup: 10 shared metrics, 230 questions with SQL answer keys, four read-only MCP tools (`list_metrics`, `get_metric`, `describe_table`, `run_query`) and eight failure labels. One model, `gemini-3.5-flash-lite`, answered. A different model, `gemini-3.8-flash`, judged the explanations.
+
+**Planted data errors.** `data/planted_bugs/` is the clean dataset with 137 problems added on purpose, of seven kinds: 60 duplicate order lines, 25 missing products, 15 unknown products, 10 deliveries before shipment, 12 negative stock rows, 8 receipts before ordering and 7 costs entered in cents. On 2026-12-19, the data-layer test that loads this dataset confirmed that the seven matching checks flag exactly the 137 IDs listed in `data/planted_bugs/manifest.json`, no more and no fewer. The clean dataset passes every check (`data/checks.json`).
+
+Reproduce (runs in a temporary project and leaves the active database alone):
+
+```sh
+python -m pytest tests/data -k manifest -q
+```
+
 ## Where the run evidence lives
 
-Only one full run of the bank exists: `2026-12-18-04`. Its files (and the three shorter Gate 3 trial runs) were saved only in a temporary scratchpad from the Gate 3 session. On 2026-12-19 they were copied unchanged into `results/runs/`, which git ignores because each run holds the private answer key. The graded file is byte-identical to the copy used in the Wave 4 end-to-end test. A compressed archive is at `results/runs/2026-12-18-04.tar.gz`.
+The first full run of the bank is `2026-12-18-04`. Its files (and the three shorter Gate 3 trial runs) were first saved only in a temporary folder from the Gate 3 session. On 2026-12-19 they were copied unchanged into `results/runs/`, which git ignores because each run holds the private answer key. The graded file is byte-identical to the copy used in the Wave 4 end-to-end test. A compressed archive is at `results/runs/2026-12-18-04.tar.gz`.
 
 Run `2026-12-19`, the decline-rule experiment in questions 8 and 9, was made in the `lead/decline-rule-experiment` worktree (`~/.t3/worktrees/groundtruth/lead-decline-rule/results/runs/2026-12-19`). It was copied unchanged into `results/runs/` here, with an archive at `results/runs/2026-12-19.tar.gz`. It is not exported to `results/scoreboard.csv`, which holds clean baselines of the official prompt.
 
-These files exist only on this machine. Back them up, or publish them to the `nightly-results` branch, before relying on them.
+These files are kept out of git because they hold the private answer key. They live on the owner's machine, with an off-machine backup made on 2026-12-19 and verified by SHA-256.
 
 The analysis commands below use this helper. Paste it once per shell session.
 
@@ -54,7 +72,7 @@ python -c 'from groundtruth.metrics import list_metrics, compute; [print(m["id"]
 
 The same totals are what Power BI will read: `results/exports/fact_kpi.csv`, rows with `level = total`, written by `python -m groundtruth.reporting export 2026-12-18-04`.
 
-**For the resume:** the Power BI report itself has not been built yet. `dashboard/` does not exist, and the Wave 4 task "The owner builds the Power BI report" is still open in `docs/plan.md`. The exports it will read are ready.
+**Note:** the Power BI report itself has not been built yet. `dashboard/` does not exist, and the Wave 4 task "The owner builds the Power BI report" is still open in `docs/plan.md`. The exports it will read are ready.
 
 ### 2. Accuracy by metric in run 2026-12-18-04
 
@@ -154,7 +172,7 @@ python -c 'import json, collections; print(collections.Counter((q["type"], q["di
 
 ### 6. Every wrong answer in run 2026-12-18-04
 
-The labels are the grader's. The "My read" column is my view where it differs.
+The labels are the grader's. Two rows add a closer reading where the label overstates the error.
 
 | Question | Type | Failure label | What went wrong |
 |---|---|---|---|
@@ -162,8 +180,8 @@ The labels are the grader's. The "My read" column is my view where it differs.
 | `q-de249f6f5c06cf63` | single metric | Misread question | Asked for S04's May cost per unit, it returned a table of purchase orders instead of $27.48. |
 | `q-3eada47d201bbab8` | single metric | Wrong metric | Used P027's standard cost from `products` ($12.65) instead of landed PO cost ($13.12). |
 | `q-08edce74bd932538` | single metric | Wrong metric | Left out freight ($16.91 against $18.88) and listed per-PO prices. |
-| `q-312078232e13d9c5` | single metric | Wrong metric | Computed $110.8953 correctly but reported $110.89, 0.0053 outside the $0.005 tolerance. My read: a rounding error, not a wrong metric. |
-| `q-9787443daab7a88f` | single metric | Wrong metric | The query returned 24.5787, but it reported 24.59 (off by 0.011). My read: an arithmetic/reporting slip, not a wrong metric. |
+| `q-312078232e13d9c5` | single metric | Wrong metric | Computed $110.8953 correctly but reported $110.89, 0.0053 outside the $0.005 tolerance. Closer reading: a rounding error, not a wrong metric. |
+| `q-9787443daab7a88f` | single metric | Wrong metric | The query returned 24.5787, but it reported 24.59 (off by 0.011). Closer reading: an arithmetic or reporting slip, not a wrong metric. |
 | `hw-002` | vague | Misread question | Took "Home Goods" for a customer, never checked `products.category`, and declined an answerable question (key 88.82%). |
 | `hw-019` | multi-step | Unsupported claim | The table was exactly right, but the explanation only repeated the table (judge score 0). |
 | `hw-023` | multi-step | Misread question | Values right, but it named the column `inventory_turnover` where the question asked for `turns`. |
@@ -199,7 +217,7 @@ Source: `graded.jsonl` in run `2026-12-18-04`, 13 misses.
 
 - **Unclear definition or Bad data: 0 of 13 (0%).** No miss came from a vague metric definition or damaged rows. That fits: this run used the clean dataset, and the only vague-question miss (`hw-002`) was a misread category, not a definition dispute.
 - **Agent's fault: 13 of 13 (100%).** Every label is one the contract assigns to agent instructions or schema hints.
-- For an interview, note that 4 of the 13 are borderline grading calls rather than wrong analysis: two rounding slips (`q-312078…`, `q-978744…`), a renamed column (`hw-023`) and a missing explanation (`hw-019`).
+- 4 of the 13 are borderline grading calls rather than wrong analysis: two rounding slips (`q-312078…`, `q-978744…`), a renamed column (`hw-023`) and a missing explanation (`hw-019`).
 
 Reproduce: `gt 2026-12-18-04 'print(C.Counter(g["failure_label"] for g in G if not g["is_correct"]))'`
 
@@ -213,9 +231,9 @@ Reproduce: `gt 2026-12-18-04 'print(C.Counter(g["failure_label"] for g in G if n
 
 **Risk to watch:** more false declines. The agent already declined two answerable "Home Goods" questions (`hw-002`, `hw-024`). The rerun should show whether a stronger decline rule adds more.
 
-**Why this change and not the alternative:** a clearer cost-per-unit description ("use `purchase_orders.unit_cost` plus freight, not `products.unit_cost`") would target the three cost-per-unit misses. But it changes `config/metrics.yaml`, and that changes `metrics_version` for every metric. The prompt change is cleaner as a first test and is the change you named.
+**Why this change and not the alternative:** a clearer cost-per-unit description ("use `purchase_orders.unit_cost` plus freight, not `products.unit_cost`") would target the three cost-per-unit misses. But it changes `config/metrics.yaml`, and that changes `metrics_version` for every metric. The prompt change is cleaner as a first test and is the change the owner chose.
 
-**Status:** approved and run on 2026-12-19 as run `2026-12-19`. You first asked for Gemini Helium (`gemini-helium`, $1.50 / $7.50 per million tokens). Switching models would have changed two things at once, so you chose to keep `gemini-3.5-flash-lite`. The results are in question 9.
+**Status:** approved and run on 2026-12-19 as run `2026-12-19`. The owner also considered Gemini Helium (`gemini-helium`, $1.50 / $7.50 per million tokens). Switching models would have changed two things at once, so the experiment kept `gemini-3.5-flash-lite`. The results are in question 9.
 
 **How it ran:** on branch `lead/decline-rule-experiment`, in its own worktree, never on `main`. The bank (`5e92be20…`), metrics (`c53a8626…`), dataset, model and judge model all matched run `-04`. Only `prompt_version` changed, from `2ffd7d8f…` to `5c716cf7…`. Before the run, a fresh data load passed all checks and a fresh bank build matched the bank hash. The grader code has not changed since `-04` was graded.
 
@@ -227,7 +245,7 @@ python -m groundtruth.runner --models gemini     # paid: prints the new RUN_ID
 python -m groundtruth.grader RUN_ID              # paid: the judge
 ```
 
-**Cost: estimated $2.20–4.10.** Answering came to $1.72, $0.14 more than run `-04`. I had expected the paragraph to cost well under a cent, but it is resent with every model request in the tool loop (up to about 2,200 per run), and the run made 66 more tool calls, so input tokens rose 11.5%. The grader does not record the judge's tokens, so the judging cost isn't measured. The estimate was $0.60–2.50 at $0.75 / $3.75 per million tokens, which double on 2027-01-01. Your AI Studio billing page shows the actual total.
+**Cost: estimated $2.20–4.10.** Answering came to $1.72, $0.14 more than run `-04`. The estimate assumed the paragraph would cost well under a cent, but it is resent with every model request in the tool loop (up to about 2,200 per run), and the run made 66 more tool calls, so input tokens rose 11.5%. The grader does not record the judge's tokens, so the judging cost isn't measured. The estimate was $0.60–2.50 at $0.75 / $3.75 per million tokens, which double on 2027-01-01. The provider's billing page shows the actual total.
 
 ### 9. Before and after
 
@@ -280,7 +298,9 @@ These are the failure patterns from question 6 showing up on different questions
 
 **Conclusion:** the rule fixed 2 of the 3 misses it targeted and cost one decline its explanation. Unanswerable questions went from 3/6 to 4/6, and overall accuracy didn't change. With 11 unrelated answers flipping between two otherwise identical runs, one run per prompt can't measure an effect this small, so this evidence doesn't justify adopting the rule. Measuring it would take repeat runs of each prompt. The 30 hand-written questions hold all six unanswerable cases, and each 30-question run costs about $0.35–0.60.
 
-**For the resume:** I ran a one-factor prompt experiment on the full 230-question bank. The rule fixed 2 of 3 targeted misses (unanswerable 50% → 67%), but overall accuracy held at 94.3% while run-to-run variation flipped 11 unrelated answers, so I didn't adopt the rule without repeats.
+**Repeat runs: set up, not run yet.** Two more runs of each prompt on the 30 hand-written questions are ready. Their bank is the hand-written slice of the same bank (`aedca1e1…`, identical to the bank saved in run `2026-12-18-02`), and each run checks its prompt's hash before starting. They didn't run on 2026-12-19, because the saved API key had expired. The runner refused to start, so no model was called. Until they run, the conclusion above stands: no measurable effect.
+
+**In one line:** a one-factor prompt experiment on the full 230-question bank fixed 2 of 3 targeted misses (unanswerable 50% → 67%). Overall accuracy held at 94.3% while run-to-run variation flipped 11 unrelated answers, so the rule was not adopted without repeat runs.
 
 Reproduce (free, from the run files):
 
@@ -308,7 +328,7 @@ EOF
 ### 10. Threads, pull requests, tests and review findings
 
 - **Worker threads: 7**, one per component (data layer, metrics, MCP server, test bank, runner, grader, reporting). Each had its own branch and worktree, plus a lead thread and separate read-only reviewer threads. Source: the thread plan in `docs/spec.md`, and `git worktree list` shows the seven worker worktrees.
-- **Pull requests merged to `main`: 18.** 7 worker feature PRs (#1, #2, #3, #4, #8, #9, #18), 3 worker fix PRs (#10, #11, #14) and 8 lead docs/config PRs (#5, #6, #7, #12, #13, #15, #16, #17). Reproduce: `gh pr list --state merged --limit 50`.
+- **Pull requests merged to `main`: 18.** 7 worker feature PRs (#1, #2, #3, #4, #8, #9, #18), 3 worker fix PRs (#10, #11, #14) and 8 lead docs/config PRs (#5, #6, #7, #12, #13, #15, #16, #17). Since then, #19 added this document. Reproduce: `gh pr list --state merged --limit 50`.
 - **Tests on `main`: 1,160**, all passing on 2026-12-19 at `239290b` (214 s, Python 3.12). PR #18 reports the same 1,160 on Python 3.11 and 3.12. Reproduce: `python -m pytest -q`.
 - **Review findings fixed before merge: at least 35**, as recorded in the PR descriptions:
 
@@ -333,7 +353,7 @@ What's left for the Gate 4 demo:
 1. Add the `GEMINI_API_KEY` repository secret. Without it, the job exits with a notice and spends nothing.
 2. Let one clean night run. It creates the `nightly-results` branch and the first baseline on the fixed bank, which the alert compares against. It costs about $2–4.
 3. Set `NIGHTLY_BREAK_METRIC` to `<metric_id>@<YYYY-MM-DD>` for the next UTC date, or start a manual run with the `break_metric` input. That night breaks one metric in the job's copy only and records the run as a regression experiment. It costs another $2–4.
-4. Check the next morning for the GitHub issue (GitHub emails you) and the line in `results/alerts.jsonl` on `nightly-results`. Then clear the variable.
+4. Check the next morning for the GitHub issue (GitHub emails the owner) and the line in `results/alerts.jsonl` on `nightly-results`. Then clear the variable.
 
 The broken metric needs to cost more than 5 points (12 questions) to cross the margin. Each metric has about 21–22 questions, so breaking one metric's definition outright should clear it.
 
@@ -349,14 +369,14 @@ The first live Gemini runs on 2026-12-18 (`2026-12-18-02`, 30 hand-written quest
 
 Sources: `docs/plan.md` (Gate 3), `docs/decisions.md` (2026-12-18 entries), PR #10, #11, #14 and #15 descriptions.
 
-### 13. What to hand-label yourself
+### 13. What the owner should hand-label
 
-The current `results/runs/2026-12-18-04/hand_labels.jsonl` holds 30 labels, but a Claude session wrote 29 of them. You checked only `hw-001`. The 30-of-30 agreement in `agreement.json` is model-to-model, not a human check (`docs/plan.md` says so).
+The current `results/runs/2026-12-18-04/hand_labels.jsonl` holds 30 labels, but a Claude session wrote 29 of them. The owner checked only `hw-001`. The 30-of-30 agreement in `agreement.json` is model-to-model, not a human check (`docs/plan.md` says so).
 
 Label these, in this order:
 
-1. **All 13 misses** (question 6). These are where the grader's labels matter most. Pay special attention to the four borderline ones: `q-312078232e13d9c5` and `q-9787443daab7a88f` (rounding, labeled Wrong metric), `hw-019` (right table, no explanation) and `hw-023` (column name). Your verdicts there settle the strict-rule cases still open in `docs/plan.md`.
-2. **The other 29 hand-written answers, `hw-001` to `hw-030`.** Replace the Claude labels with your own, which is what Gate 3 intended.
+1. **All 13 misses** (question 6). These are where the grader's labels matter most. Pay special attention to the four borderline ones: `q-312078232e13d9c5` and `q-9787443daab7a88f` (rounding, labeled Wrong metric), `hw-019` (right table, no explanation) and `hw-023` (column name). The owner's verdicts there settle the strict-rule cases still open in `docs/plan.md`.
+2. **The other 29 hand-written answers, `hw-001` to `hw-030`.** Replace the Claude labels with the owner's own, which is what Gate 3 intended.
 3. **A random sample of about 20 correct single-metric answers**, to check for false passes. Misses alone can't show whether the grader accepts wrong answers.
 4. **Optional: the 17 answers that changed in the experiment** (question 9), to confirm its before-and-after by hand. Record these in `results/runs/2026-12-19/hand_labels.jsonl` and run `python -m groundtruth.grader --agreement 2026-12-19`.
 
@@ -366,4 +386,4 @@ Label these, in this order:
 {"question_id": "hw-002", "model_id": "gemini", "is_correct": false, "failure_label": "Misread question", "notes": "why"}
 ```
 
-`failure_label` is null exactly when `is_correct` is true. Use one of the eight labels in `docs/contracts.md`. Then run `python -m groundtruth.grader --agreement 2026-12-18-04` to rewrite `agreement.json` with your agreement rates and every disagreement. Next, run `python -m groundtruth.reporting export 2026-12-18-04` to carry your labels into `fact_answers.csv` (`hand_is_correct`, `hand_failure_label`). Neither command calls a paid API. Keep a copy of the current Claude labels first if you want to compare.
+`failure_label` is null exactly when `is_correct` is true. Use one of the eight labels in `docs/contracts.md`. Then run `python -m groundtruth.grader --agreement 2026-12-18-04` to rewrite `agreement.json` with the agreement rates and every disagreement. Next, run `python -m groundtruth.reporting export 2026-12-18-04` to carry the labels into `fact_answers.csv` (`hand_is_correct`, `hand_failure_label`). Neither command calls a paid API. Keep a copy of the current Claude labels first.
