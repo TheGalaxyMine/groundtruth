@@ -54,13 +54,24 @@ Apply this checklist to **each branch** in the wave. Failed checks or unresolved
     - `hw-023`: the column is named `inventory_turnover` where the question asked for `turns`.
     - A generated question answered with two figures, one of them right.
   - Question-design note: `hw-014`'s key (−1.85%) follows its wording, but each Coastline product's price rose. The blended price fell only because the mix of products bought changed.
-- [ ] With the merged runner and grader, change one factor at a time and compare before-and-after scores on the same bank. Deferred: the owner started Wave 4 first, and each full run costs about $2–4 on the owner's Gemini key.
+  - On 2026-12-19, [`docs/results.md`](results.md) ([PR #19](https://github.com/TheGalaxyMine/groundtruth/pull/19)) recorded every result with its source and a reproduce command.
+- [ ] With the merged runner and grader, change one factor at a time and compare before-and-after scores on the same bank.
+  - On 2026-12-19, a decline rule was added to `config/prompt.md` on a local branch. Run `2026-12-19` scored 217 of 230, the same as `2026-12-18-04` (questions 8 and 9 in [`docs/results.md`](results.md)).
+  - One run per prompt can't separate the rule from run-to-run variation, so the rule stays off `main`.
+  - Repeat runs on the 30 hand-written questions are set up. They are waiting for a valid API key, because the saved key expired before they started.
 - [ ] Run three or four models with the same data, questions, tools and instructions. Save their versions and costs for the scoreboard. Deferred: only a Gemini key is available.
 
 ## Wave 4 — Report and ship
 
-- [ ] [07 Reporting and nightly runs](specs/07-reporting.md) · `feat/reporting` · Store results, export the Power BI tables and scoreboard, and schedule the [nightly run](architecture.md#nightly-run). Started on 2026-12-18 from `581dc0a`.
+- [x] [07 Reporting and nightly runs](specs/07-reporting.md) · [PR #18](https://github.com/TheGalaxyMine/groundtruth/pull/18) merged on 2026-12-19 after 1,160 tests passed on Python 3.11 and 3.12. Exports, scoreboard, alerts, run archives and the [nightly run](architecture.md#nightly-run) are in place. The nightly job has not run yet.
 - [ ] The owner builds the Power BI report in `dashboard/` and writes `README.md` from the exports. Include the KPI, agent, failure, metric accuracy, history and data health pages.
+  - On 2026-12-19, at the owner's request, the lead wrote `README.md` using only numbers from [`docs/results.md`](results.md). The Power BI report is not built yet. Its exports are ready.
 - [ ] Gate 4 · Confirm that the scoreboard shows accuracy, cost per correct answer and median time by model. Demonstrate a next-morning alert after a controlled metric regression. Complete the review checklist for Reporting.
+  - On 2026-12-19, `results/scoreboard.csv` showed accuracy, cost per correct answer and median time for run `2026-12-18-04`.
+  - The alert demo waits for the `GEMINI_API_KEY` repository secret. The nightly job has never run, and there is no `nightly-results` branch yet.
 - [ ] Follow the remaining [build order](spec.md#build-order) and verify a second dataset works with configuration changes only.
 - [ ] Release · Publish the scoreboard, README, two-minute demo and write-up after a fresh clone can reproduce the scoreboard.
+  - On 2026-12-19, a check of all 58 commits on GitHub's branches and pull request refs found no API keys, `.env` files, run outputs, generated banks or graded files.
+  - Before the repository goes public, the owner needs to decide on two findings:
+    - 39 commits carry the owner's personal email address in their metadata.
+    - The docs and `questions/handwritten.yaml` include answer keys, tags and expected declines for the hand-written questions.
