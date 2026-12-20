@@ -27,7 +27,7 @@ The hardest metric was cost per unit, with 18 of 21 right. The data has two colu
 
 A wrong answer from an agent looks exactly like a right one. Asked how many hours a product sat at zero stock, this agent said "72.00 hours", though the data only records one stock count per day. Grading against SQL catches misses like that before anyone acts on them, and pricing each correct answer lets a team try a cheaper model or prompt and see what it saves and what it breaks.
 
-Built by **Samprith Mukkera**, UTD SysTech '28 · [linkedin.com/in/samprith-mukkera](https://www.linkedin.com/in/samprith-mukkera)
+Built by **Samprith Mukkera**, UTD CISTech '28 · [linkedin.com/in/samprith-mukkera](https://www.linkedin.com/in/samprith-mukkera)
 
 ---
 
