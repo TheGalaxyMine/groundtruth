@@ -344,7 +344,7 @@ PRs #1 and #2 (Wave 1) record no review counts, and GitHub has no formal PR revi
 
 ### 11. Has the nightly run sent an alert after a deliberate regression?
 
-**No.** The nightly workflow (`.github/workflows/nightly.yml`, cron 09:00 UTC) has never run. `gh run list --workflow nightly.yml` is empty. There is no `GEMINI_API_KEY` repository secret, no `NIGHTLY_BREAK_METRIC` variable, no `nightly-results` branch and no GitHub issue.
+**No.** The nightly workflow (`.github/workflows/nightly.yml`, cron 09:00 UTC) has run once, on schedule, at 2026-12-19 14:45 UTC. It found no `GEMINI_API_KEY` repository secret, posted the notice "Nightly runs are off until the owner adds the GEMINI_API_KEY repository secret" and ended without calling a model. There is no `GEMINI_API_KEY` secret, no `NIGHTLY_BREAK_METRIC` variable, no `nightly-results` branch and no GitHub issue. Reproduce: `gh run list --workflow nightly.yml`.
 
 The alert logic has been tested end to end locally, but on made-up data. On 2026-12-19 a Wave 4 test copied run `2026-12-18-04` into two fake later nights (`2026-12-19`, `2026-12-20`) with misses added. It wrote a correct local alert (89.6% to 76.5%, a 13.0-point drop, "Bad query logic, 30 of 30 new misses"). No model was called, so this proves the comparison and message, not a real regression.
 
