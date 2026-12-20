@@ -63,12 +63,12 @@ Apply this checklist to **each branch** in the wave. Failed checks or unresolved
 
 ## Wave 4 — Report and ship
 
-- [x] [07 Reporting and nightly runs](specs/07-reporting.md) · [PR #18](https://github.com/TheGalaxyMine/groundtruth/pull/18) merged on 2026-12-19 after 1,160 tests passed on Python 3.11 and 3.12. Exports, scoreboard, alerts, run archives and the [nightly run](architecture.md#nightly-run) are in place. The nightly job has not run yet.
+- [x] [07 Reporting and nightly runs](specs/07-reporting.md) · [PR #18](https://github.com/TheGalaxyMine/groundtruth/pull/18) merged on 2026-12-19 after 1,160 tests passed on Python 3.11 and 3.12. Exports, scoreboard, alerts, run archives and the [nightly run](architecture.md#nightly-run) are in place. The scheduled nightly job skips itself until the `GEMINI_API_KEY` secret is added.
 - [ ] The owner builds the Power BI report in `dashboard/` and writes `README.md` from the exports. Include the KPI, agent, failure, metric accuracy, history and data health pages.
   - On 2026-12-19, at the owner's request, the lead wrote `README.md` using only numbers from [`docs/results.md`](results.md). The Power BI report is not built yet. Its exports are ready.
 - [ ] Gate 4 · Confirm that the scoreboard shows accuracy, cost per correct answer and median time by model. Demonstrate a next-morning alert after a controlled metric regression. Complete the review checklist for Reporting.
   - On 2026-12-19, `results/scoreboard.csv` showed accuracy, cost per correct answer and median time for run `2026-12-18-04`.
-  - The alert demo waits for the `GEMINI_API_KEY` repository secret. The nightly job has never run, and there is no `nightly-results` branch yet.
+  - The alert demo waits for the `GEMINI_API_KEY` repository secret. Until then the scheduled job skips itself without calling a model, as it did on 2026-12-19, and there is no `nightly-results` branch yet.
 - [ ] Follow the remaining [build order](spec.md#build-order) and verify a second dataset works with configuration changes only.
 - [ ] Release · Publish the scoreboard, README, two-minute demo and write-up after a fresh clone can reproduce the scoreboard.
   - On 2026-12-19, a check of all 58 commits on GitHub's branches and pull request refs found no API keys, `.env` files, run outputs, generated banks or graded files.
